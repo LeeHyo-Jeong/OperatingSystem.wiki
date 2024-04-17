@@ -1,4 +1,3 @@
-# Design
 ## Synchronizatioin
 ## Lock
 ## Scheduling
