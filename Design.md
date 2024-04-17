@@ -6,8 +6,3 @@
 ## MoQ
 ## Feedback Queue
 
-
-
-# Trouble Shooting
-
-# Result
