@@ -29,17 +29,29 @@ Round Robin 스케줄링을 하는 큐(MLFQ)의 time quantum, MoQ에서는 사�
 MLFQ의 level, MoQ에서는 사용되지 않는다.<br><br>
 `int size`<br>
 MoQ의 크기(MoQ에서 RUNNABLE한 프로세스의 개수), MLFQ에서는 사용되지 않는다.
+<br><br>
+구조체 내에서 proc 구조체가 갖는 next 필드를 이용해 프로세스간 연결을 해준다.
 
 ## Global Variables
 ### MLFQ
 ```
 struct Queue mlfq[4]
 ```
+mlfq는 다음과 같은 구조를 갖는다.<br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/5eb8c117-15d9-4b01-92fe-0b2ff311c719) <br>
+
+MLFQ의 각 레벨별로 front, rear 프로세스를 갖고 같은 큐 내의 프로세스들은 연결되어있다. <br>
+MLFQ에서는 Queue 구조체의 size 필드는 사용되지 않는다.
 
 ### MoQ
 ```
 struct Queue moq
 ```
+moq는 다음과 같은 구조를 갖는다. <br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/9590ffdd-27c5-4da1-a681-8f5c6812126b) <br>
+MoQ는 front, rear 프로세스를 갖고 같은 큐 내의 프로세스들은 연결되어있다. <br>
+MoQ에서는 Queue 구조체의 tq, level 필드는 사용되지 않는다.
+
 ### ticks
 ### isMoQ
 ### monolock
