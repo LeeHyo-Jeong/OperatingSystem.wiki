@@ -17,7 +17,19 @@ queue 안에 있는 다음 프로세스를 가리키는 포인터이다. queue�
 
 ### Queue
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/90045723-de9e-47e4-a6cd-29ddd2fdb932)   
-Queue는 Linked list 형식으로 구현된다.
+Queue는 Linked list 형식으로 구현된다. 다음은 Queue의 대략적인 구조이다.   
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/d47df4e2-f6ad-4998-98d0-6b6afd0deeb9)      
+`struct proc* front`<br>
+Queue의 첫 번째 프로세스를 가리키는 포인터 <br><br>
+`struct proc* rear` <br>
+Queue의 마지막 프로세스를 가리키는 포인터 <br><br>
+`int tq`<br>
+Round Robin 스케줄링을 하는 큐(MLFQ)의 time quantum, MoQ에서는 사용되지 않는다. <br><br>
+`int level`<br>
+MLFQ의 level, MoQ에서는 사용되지 않는다.<br><br>
+`int size`<br>
+MoQ의 크기(MoQ에서 RUNNABLE한 프로세스의 개수), MLFQ에서는 사용되지 않는다.
+
 ## Global Variables
 ### MLFQ
 ```
