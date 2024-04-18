@@ -1,11 +1,33 @@
 # Implement
 ## Structures
 ### proc
-### Queue
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/9e826f9b-87c2-4b81-b66a-a72d69a8fa9a)      
+기존의 proc 구조체에서 새로 추가한 부분은 다음과 같다.<br><br>
+`int priority`      
+MLFQ 안에 있는 프로세스의 priority <br><br>
+`int proctick`   
+process가 자신의 job을 수행한 시간 <br>MLFQ에서 proctick이 queue의 time quantum보다 커지면 주어진 time quantum 내에 모든 job을 수행하지 못한 것이다. <br><br>
+`int queuelevel`   
+process가 들어가있는 MLFQ의 level <br><br>
+`int isMoQ`   
+process가 MoQ 안에 있어서 MoQ 스케줄링을 받을 대상인지 나타내는 flag <br><br>
+`struct proc* next`   
+queue 안에 있는 다음 프로세스를 가리키는 포인터이다. queue가 Linked list 형식이므로 다음 process를 찾을 때 사용된다.
+<br>
 
+### Queue
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/90045723-de9e-47e4-a6cd-29ddd2fdb932)   
+Queue는 Linked list 형식으로 구현된다.
 ## Global Variables
 ### MLFQ
+```
+struct Queue mlfq[4]
+```
+
 ### MoQ
+```
+struct Queue moq
+```
 ### ticks
 ### isMoQ
 ### monolock
@@ -42,11 +64,23 @@ ptable을 모두 조회했는데 해당 pid를 갖는 프로세스가 없다면 
 <br><br>
 password가 일치하지 않는 경우 프로세스를 강제로 종료시키고 -2를 반환한다. <br>암호가 일치하는 경우 ptable을 순회하며 해당 pid를 가진 프로세스를 찾은 후 찾는다면 프로세스가 MoQ에 존재한다는 것을 나타내기 위해 isMoQ 필드를 1로 변경하고 MoQ의 크기를 반환한다. 
 ### monopolize
-MoQ의 프로세스가 CPU를 독점하여 사용하도록 한다.
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/d0540218-24f5-4c89-a259-1221daea8cfe)
-
+MoQ의 프로세스가 CPU를 독점하여 사용하도록 한다. <br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/d0540218-24f5-4c89-a259-1221daea8cfe)<br><br>
+monopolize가 호출되었음을 알리기 위해 전역변수 isMoQ를 1로 바꾸고 isMLFQ를 0으로 바꾼다. 두 변수는 모든 프로세스가 공유하는 변수이므로 변경하는 코드 앞뒤로 lock을 걸어준다. 
 ### unmonopolize
+독점적 MoQ 스케줄링을 중지하고 기존의 MLFQ 스케줄링으로 돌아간다. <br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/85cce3c4-c3ab-488a-9bb2-d025d781e769) <br><br>
+MoQ 스케줄링을 중지해야 하므로 전역변수 isMoQ를 0으로 변경한다. 이후 moq에서 실행이 모두 종료된 ZOMBIE 상태의 프로세스들을 제거하기 위해 moq를 순회하며 dequeue한다. 여기서도 마찬가지로 순회하기 전에 moq에 lock을 얻고 순회 후 lock을 해제한다. MLFQ 스케줄링으로 돌아가기 전에 isMLFQ를 1로 변경해 스케줄러에게 알리고 global tick을 0으로 변경한다.
+
 ## Functions
 ### priority_boosting
+### enqueue
+### dequeue
+### move
+### moq_dequeue
+### moq_move
 
 ## Scheduler
+### Entire Scheduler
+### MLFQ Scheduler
+### MoQ Scheduler
