@@ -150,6 +150,12 @@ setmonopoly를 호출해서 프로세스를 MoQ로 이동시킬 때 사용된다
 
 
 ## Scheduler
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/7fea9e9a-48cf-4b8f-bef4-0a4c503f9a13) <br><br>
+main.c의 mpmain 함수에서 프로세스들이 공통으로 사용하는 CPU를 초기화하고 proc.c의 scheduler 함수를 호출해 프로세스 스케줄링을 시작한다. <br><br>
 ### Entire Scheduler
+전체 scheduler 코드는 다음과 같다.
+```c
+
+```
 ### MLFQ Scheduler
 ### MoQ Scheduler
