@@ -1,13 +1,45 @@
+proc.c에는 scheduler 함수가 두 개 존재한다. 하나는 기존에 xv6에 구현되어있던 기본 스케줄러이고, 다른 하나는 내가 구현한 MLFQ와 MoQ 스케줄러이다. 컴파일러가 하나의 스케줄러만 보도록 조건부 컴파일을 이용하였다. 
+```c
+#ifdef MLFQ_MOQ
+void scheduler(void){
+	...
+}
+
+#else
+void
+scheduler(void)
+{
+  ...
+}
+#endif
+```
+해당 프로젝트에서는 CMake를 사용하므로 Makefile을 다음과 같이 수정했다.
+```Makefile
+# Try to infer the correct QEMU
+ifndef QEMU
+QEMU = $(shell if which qemu > /dev/null; \
+...
+endif
+
+SCHED_TYPE = DEFAULT
+
+CC = $(TOOLPREFIX)gcc
+...
+CFLAGS = -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer
+CFLAGS += -D$(SCHED_TYPE)
+...
+```
+
 ### Inputs
 다음 명령어를 차례대로 입력한다.
 ```
 make clean
 ```
 ```
-make SCHED_TYPE=MLFQ
+make SCHED_TYPE=MLFQ_MOQ
 ```
 ```
-make fs.img`
+make fs.img
 ```
 ```
 ./bootxv6.sh
