@@ -53,11 +53,21 @@ MoQ는 front, rear 프로세스를 갖고 같은 큐 내의 프로세스들은 �
 MoQ에서는 Queue 구조체의 tq, level 필드는 사용되지 않는다.
 
 ### ticks
-### isMoQ
-### monolock
-### isMLFQ
-### mlfqlock
+xv6 시스템 내에 선언되어있는 global tick이다. <br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/0b85c558-c7e7-4e44-94cd-fe7b6fa1f909) <br><br>
+trap.c의 trap 함수에서 timer interrupt가 발생할 때마다 global tick인 ticks 변수를 1씩 증가시킨다.
 
+### isMoQ
+현재 MoQ 스케줄링이 일어나고 있는지 여부를 나타내는 flag 변수이다.
+### monolock
+isMoQ 변수에 대한 lock이다.
+### isMLFQ
+현재 MLFQ 스케줄링이 일어나고 있는지 여부를 나타내는 flag 변수이다.
+### mlfqlock
+isMLFQ 변수에 대한 lock이다.
+<br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/26ea8119-bda5-4bef-89b3-16c1dc4ef24d) <br><br>
+isMoQ, monolock, isMLFQ, mlfqlock 변수들을 trap.c에 전역변수로 선언하고 defs.h에서 extern 해주어서 다른 파일에서도 접근할 수 있게 하였다.
 ## System Calls
 ### yield
 yield는 현재 실행중인 프로세스가 다른 프로세스에게 cpu를 양보하게 한다. <br>
