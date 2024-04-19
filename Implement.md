@@ -434,3 +434,15 @@ scheduler 함수 내에서 MLFQ 스케줄러 파트는 다음과 같다. <br>
 	}
 }
 ```
+monopolize가 호출되었는지 확인하고, 호출되지 않았다면 MLFQ 스케줄링을 시작한다. <br>
+L0에 RUNNABLE한 프로세스가 없으면 L1, L1에 RUNNABLE한 프로세스가 없으면 L2, L1 및 L2에 RUNNABLE한 프로세스가 없으면 L3를 스케줄링한다.<br>
+L0->L1->L2 순으로 큐에서 RUNNABLE한 프로세스를 찾고 프로세스에게 CPU를 주어서 실행시키고 프로세스의 tick을 1만큼 증가시킨다. 프로세스가 run을 끝냈을 때 ZOMBIE상태라면 자신의 job을 끝낸 것이므로 큐에서 빼낸다. <br><br>
+프로세스가 실행되는 중에 sleep system call이 와서 프로세스가 SLEEPING 상태가 될 수 있다. 프로세스가 SLEEPING 상태라면  이동시켜서는 안되므로 프로세스의 state가 RUNNABLE인지 다시 한 번 확인한다. <br>
+만약 L0에 존재하는 프로세스가 주어진 time quantum을 모두 사용하고도 job을 끝내지 못했다면 홀수 pid를 가진 프로세스는 L1으로, 짝수 pid를 가진 프로세스는 L2로 이동시킨다. <br>
+L1 또는 L2에 존재하는 프로세스가 time quantum을 모두 사용하고도 job을 끝내지 못했다면 L3로 이동시킨다.
+<br><br>
+L1과 L2에 RUNNABLE한 프로세스가 존재하지 않는다면 L3 스케줄링을 시작한다. <br>
+L3는 priority가 높은 프로세스부터 스케줄링하므로, 큐를 순회하며 priority가 높은 프로세스를 찾고 CPU를 주어서 실행시킨다. <br>
+L3도 마찬가지로 프로세스의 수행이 끝나 ZOMBIE 상태가 되면 큐에서 빼내준다. <br><br>
+만약 L3에 존재하는 프로세스가 time quantum을 사용하고도 job을 끝내지 못했다면 priority를 1만큼 낮추어준다. <br>
+global tick이 100이 될 때마다 priority boosting을 호출하므로 priority가 낮은 프로세스가 다른 프로세스에 의해 실행되지 못하는 starvation 문제는 없어진다.
