@@ -2,7 +2,7 @@ proc.c에는 scheduler 함수가 두 개 존재한다. 하나는 기존에 xv6�
 ```c
 #ifdef MLFQ_MOQ
 void scheduler(void){
-	...
+  ...
 }
 
 #else
