@@ -44,7 +44,7 @@ make fs.img
 ```
 ./bootxv6.sh
 ```
-<br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br>
+<br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br><br>
 
 Test에서 각 프로세스는 자신이 속해 있는 큐의 레벨(L0~L3 및 MoQ)를 각각 카운트한다. Test의 결과는 다음과 같다.
 ### Test1
@@ -59,7 +59,6 @@ L0에서 pid가 홀수인 프로세스는 L1으로, 짝수인 프로세스는 L2
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/f97c7b7b-ef14-41f7-bbf6-946d1ab45339)
 <br><br>
 pid가 큰 프로세스에게 더 높은 우선순위를 부여한다. pid가 큰 프로세스가 더 먼저 끝날 확률이 높다.
-<br><br><br><br><br><br><br>
 
 ### Test3
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/2daaa298-bb26-45d7-8378-f6de9d1f2ea8) <br>
@@ -68,7 +67,6 @@ pid가 큰 프로세스에게 더 높은 우선순위를 부여한다. pid가 �
 pid가 큰 프로세스에게 더 높은 우선순위를 부여한다. <br>
 각 프로세스는 loop를 돌 때마다 sleep 시스템 콜을 호출한다. sleep 상태에 있는 동안은 스케줄링 되지 않고 다른 프로세스가 실행될 수 있기 때문에 거의 동시에 작업을 마무리하게 된다. <br>
 프로세스가 대부분 L0에 머무르기 때문에 pid가 작은 프로세스가 먼저 끝날 확률이 높다.
-<br><br><br><br><br>
 ### Test4
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/7fcad684-680d-4f8b-9d05-c1fbce5f4fdb)
 <br>
