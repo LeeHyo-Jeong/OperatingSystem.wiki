@@ -108,11 +108,46 @@ MoQ 스케줄링을 중지해야 하므로 전역변수 isMoQ를 0으로 변경�
 
 ## Functions
 ### priority_boosting
+starvation을 막기 위해 global tick이 100 ticks가 될 때마다 모든 프로세스들을 L0 큐로 재조정한다. priority boosting이 일어날 때 모든 프로세스들의 time quantum은 초기화된다.<br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/271b6496-1d6a-41e0-81d5-76303cb96fb8) <br><br>
+trap.c의 trap 함수에서 timer interrupt가 올 때마다 global tick을 1씩 증가시키다가 global tick이 100이 되면 priority_boosting을 호출한다. MoQ를 스케줄링 하는 동안은 priority boosting이 발생하지 않으므로 `if(isMoQ == 0 && ticks >= 100)`을 만족할 때만 호출한다. priority_boosting 함수는 다음과 같다. <br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/40702344-7c19-41c2-aceb-5c0f0990cdbc)
+<br><br>
+ptable을 순회하며 L1, L2, L3 레벨에 있는 모든 프로세스들을 해당 큐에서 L0 큐로 이동시킨다. 이 때 모든 프로세스들의 time quantum을 초기화한다. 그리고 L1, L2, L3 큐를 비워준다.
+
 ### enqueue
+allocproc <br><br>
+프로세스를 MLFQ에 넣어주기 위한 함수이다. parameter로 프로세스와 들어갈 MLFQ의 레벨을 받는다.<br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/4d03dbeb-32aa-4567-b2d5-08350e9b6bf9) <br><br>
+priority boosting이 일어날 때 프로세스의 동기화에 문제가 생기는 것을 방지하기 위해 프로세스의 queuelevel이 -1인지 검사한다. queuelevel이 -1인 프로세스는 다음과 같다. <br>
+* 큐에서 dequeue된 프로세스
+* allocproc 함수에 의해 새롭게 할당된 프로세스 <br>
+
+프로세스가 이 둘 중 하나의 상태가 아니라면 enqueue가 잘못 호출된 것이므로 함수의 실행을 종료시킨다. <br>
+또한 프로세스가 들어갈 수 있는 레벨은 L0에서 L3까지이므로, 레벨의 범위가 맞지 않는다면 실행을 종료시킨다. <br>
+정상적으로 호출되었다면 프로세스를 해당하는 레벨의 MLFQ에 넣어주고 queuelevel을 level로, proctick(process time quantum)을 0으로 초기화한다.
+
 ### dequeue
+프로세스를 MLFQ에서 빼내기 위한 함수이다. parameter로 프로세스와 프로세스가 속해있는 queue를 받는다. <br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/c89ad0ca-e0c9-4bba-a96a-fd22312d15ec) <br><br>
+프로세스가 인자로 받은 큐에 존재하지 않거나 비어있는 큐라면 함수의 실행을 종료시킨다. <br>
+아니라면 큐의 rear에 프로세스를 넣어준다. <br>
+동기화를 위해 MLFQ에 접근할 때는 lock을 얻고, 접근이 끝나면 lock을 해제한다. dequeue가 성공적으로 일어났다면 queuelevel을 -1로 바꾸어 이후 enqueue되어 스케줄링 될 수 있도록 한다.
+
 ### move
+프로세스를 한 MLFQ에서 빼내서(dequeue) 다른 레벨의 MLFQ로 이동(enqueue)시킨다.
 ### moq_dequeue
+MoQ에서 프로세스를 빼내기 위한 함수이다.
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/c738b87e-fca6-41b6-adb2-27a9b4e01ce7) <br>
+프로세스가 MoQ에 있지 않다면 함수를 강제로 종료시킨다. <br>
+아니라면 MoQ에서 빼내고 프로세스의 isMoQ를 0으로 변경한다. 마찬가지로 MoQ에 접근할 때는 lock을 얻고 접근이 끝나면 lock을 해제한다.
+
 ### moq_move
+setmonopoly를 호출해서 프로세스를 MoQ로 이동시킬 때 사용된다. <br><br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/44976c6c-a95f-41c0-9274-0392527f1b24) <br><br>
+프로세스를 MoQ로 이동하기 전에 기존에 프로세스가 존재하던 MLFQ에서 dequeue한다. 이 때 dequeue가 성공적으로 이루어졌다면 프로세스의 queuelevel이 -1이어야한다. 따라서 dequeue 이후 프로세스의 queuelevel이 -1이 아니라면 함수를 강제로 종료한다.    
+이후 프로세스를 MoQ에 집어넣고 MoQ의 크기를 1만큼 증가시킨다. 프로세스의 isMoQ를 1로 바꾸어 MoQ 스케줄링의 대상이 된다는 것을 나타내고 queuelevel을 99로 변경시켜준다.
+
 
 ## Scheduler
 ### Entire Scheduler
