@@ -59,7 +59,7 @@ L0에서 pid가 홀수인 프로세스는 L1으로, 짝수인 프로세스는 L2
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/f97c7b7b-ef14-41f7-bbf6-946d1ab45339)
 <br><br>
 pid가 큰 프로세스에게 더 높은 우선순위를 부여한다. pid가 큰 프로세스가 더 먼저 끝날 확률이 높다.
-<br><br><br><br><br>
+<br><br><br><br><br><br><br>
 
 ### Test3
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/2daaa298-bb26-45d7-8378-f6de9d1f2ea8) <br>
