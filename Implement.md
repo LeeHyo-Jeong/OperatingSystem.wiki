@@ -1,7 +1,31 @@
 # Implement
 ## Structures
 ### proc
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/9e826f9b-87c2-4b81-b66a-a72d69a8fa9a)      
+```c
+// Per-process state
+struct proc {
+  int priority;		       // priority of process in the MLFQ
+  int proctick;		       // tick of process
+  int queuelevel;	       // level of the queue containing the process
+  int isMoQ;
+
+  struct proc* next; 	       // pointer to next process in the queue
+
+  uint sz;                     // Size of process memory (bytes)
+  pde_t* pgdir;                // Page table
+  char *kstack;                // Bottom of kernel stack for this process
+  enum procstate state;        // Process state
+  int pid;                     // Process ID
+  struct proc *parent;         // Parent process
+  struct trapframe *tf;        // Trap frame for current syscall
+  struct context *context;     // swtch() here to run process
+  void *chan;                  // If non-zero, sleeping on chan
+  int killed;                  // If non-zero, have been killed
+  struct file *ofile[NOFILE];  // Open files
+  struct inode *cwd;           // Current directory
+  char name[16];               // Process name (debugging)
+};
+```
 기존의 proc 구조체에서 새로 추가한 부분은 다음과 같다.<br><br>
 `int priority`      
 MLFQ 안에 있는 프로세스의 priority <br><br>
@@ -16,7 +40,16 @@ queue 안에 있는 다음 프로세스를 가리키는 포인터이다. queue�
 <br>
 
 ### Queue
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/90045723-de9e-47e4-a6cd-29ddd2fdb932)   
+```c
+struct Queue{
+	struct proc* front;		// first process of the queue
+	struct proc* rear;		// last process of the queue
+	struct spinlock lock;		// lock of the queue
+	int tq;				// time quantum of the queue
+	int level;
+	int size;			// # of unfinished process, used for MoQ		
+};
+```
 Queue는 Linked list 형식으로 구현된다. 다음은 Queue의 대략적인 구조이다.   
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/d47df4e2-f6ad-4998-98d0-6b6afd0deeb9)      
 `struct proc* front`<br>
@@ -34,7 +67,7 @@ MoQ의 크기(MoQ에서 RUNNABLE한 프로세스의 개수), MLFQ에서는 사�
 
 ## Global Variables
 ### MLFQ
-```
+```c
 struct Queue mlfq[4]
 ```
 mlfq는 다음과 같은 구조를 갖는다.<br>
@@ -44,7 +77,7 @@ MLFQ의 각 레벨별로 front, rear 프로세스를 갖고 같은 큐 내의 �
 MLFQ에서는 Queue 구조체의 size 필드는 사용되지 않는다.
 
 ### MoQ
-```
+```c
 struct Queue moq
 ```
 moq는 다음과 같은 구조를 갖는다. <br>
@@ -53,8 +86,14 @@ MoQ는 front, rear 프로세스를 갖고 같은 큐 내의 프로세스들은 �
 MoQ에서는 Queue 구조체의 tq, level 필드는 사용되지 않는다.
 
 ### ticks
-xv6 시스템 내에 선언되어있는 global tick이다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/0b85c558-c7e7-4e44-94cd-fe7b6fa1f909) <br><br>
+xv6 시스템 내에 선언되어있는 global tick이다. 
+```c
+  case T_IRQ0 + IRQ_TIMER:
+    if(cpuid() == 0){
+     //  cprintf("ticks = %d, pid = %d, name = \"test_printf\"", ticks, myproc()->pid);
+      acquire(&tickslock);
+      ticks++;
+```
 trap.c의 trap 함수에서 timer interrupt가 발생할 때마다 global tick인 ticks 변수를 1씩 증가시킨다.
 
 ### isMoQ
@@ -65,60 +104,242 @@ isMoQ 변수에 대한 lock이다.
 현재 MLFQ 스케줄링이 일어나고 있는지 여부를 나타내는 flag 변수이다.
 ### mlfqlock
 isMLFQ 변수에 대한 lock이다.
-<br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/26ea8119-bda5-4bef-89b3-16c1dc4ef24d) <br><br>
+```c
+extern struct spinlock tickslock;
+extern uint 	isMoQ;
+extern struct spinlock monolock;
+extern uint	isMLFQ;
+extern struct spinlock mlfqlock;
+```
 isMoQ, monolock, isMLFQ, mlfqlock 변수들을 trap.c에 전역변수로 선언하고 defs.h에서 extern 해주어서 다른 파일에서도 접근할 수 있게 하였다.
 ## System Calls
 ### yield
 yield는 현재 실행중인 프로세스가 다른 프로세스에게 cpu를 양보하게 한다. <br>
-Round Robin에서 프로세스가 주어진 time quantum을 모두 사용하면 호출되어 RUNNABLE 상태인 프로세스에게 cpu를 양보하게 된다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/6f2b9cc5-92ad-4157-84d0-58a8853c465b)
+Round Robin에서 프로세스가 주어진 time quantum을 모두 사용하면 호출되어 RUNNABLE 상태인 프로세스에게 cpu를 양보하게 된다. 
+```c
+void
+yield(void)
+{
+  acquire(&ptable.lock);  //DOC: yieldlock
+  myproc()->state = RUNNABLE;
+  sched();
+  release(&ptable.lock);
+}
+```
 
 
 ### getlev
 프로세스가 속한 큐의 레벨을 반환한다. <br>
-MoQ에 속한 프로세스인 경우 99를 반환한다.<br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/a979ebcd-4885-48cf-8e35-c1b0b9a04b57) <br><br>
+MoQ에 속한 프로세스인 경우 99를 반환한다.
+```c
+int getlev(void){
+	return myproc()->queuelevel;
+}
+```
 proc 구조체에 추가한 queuelevel 필드를 반환한다.
 
 ### setpriority
 특정 pid를 가지는 프로세스의 priority를 설정한다.
-priority 설정에 성공한 경우 0, 주어진 pid를 가진 프로세스가 없는 경우 -1, priority가 0과 10 사이의 정수가 아닌 경우 -2를 반환한다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/5c3eec69-bd49-45d7-a4c3-199f79802f66) <br><br>
+priority 설정에 성공한 경우 0, 주어진 pid를 가진 프로세스가 없는 경우 -1, priority가 0과 10 사이의 정수가 아닌 경우 -2를 반환한다. 
+```c
+int setpriority(int pid, int priority){
+	if(0 > priority || 10 < priority) return -2;
+
+	acquire(&ptable.lock);
+	struct proc* find;
+	for(find = ptable.proc; find < &ptable.proc[NPROC] ; find++){
+		if(find->pid == pid){
+                	find->priority = priority;
+			release(&ptable.lock);
+			return 0;
+                }
+        }
+        // process not found
+	release(&ptable.lock);
+        return -1;
+}
+```
 특정 pid를 갖는 프로세스를 찾기 위해 ptable을 조회한다. <br>
-ptable은 시스템의 모든 프로세스에 대한 정보를 저장하는 구조체이다. ptable 구조체의 선언은 다음과 같다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/b72877c6-9798-40e8-b3aa-120f1c7b15d8) <br><br>
+ptable은 시스템의 모든 프로세스에 대한 정보를 저장하는 구조체이다. ptable 구조체의 선언은 다음과 같다.
+```c
+struct {
+  struct spinlock lock;
+  struct proc proc[NPROC];
+} ptable;
+```
 ptable은 모든 프로세스에 의해 공유되므로 여러 프로세스가 동시에 이 테이블을 읽거나 수정할 경우 데이터의 일관성과 무결성이 손상될 수 있다. 따라서 ptable에 접근하기 전에 lock을 획득한다. lock을 얻은 후 ptable을 순회하며 특정 pid를 갖는 프로세스를 찾으면 priority를 설정해주고 0을 리턴한다. <br>
 ptable을 모두 조회했는데 해당 pid를 갖는 프로세스가 없다면 -1을 리턴한다.
 
 
 ### setmonopoly
-특정 pid를 가진 프로세스를 MoQ로 이동한다. 인자로 독점 자격을 증명할 암호를 받는다. <br>암호가 일치할 경우(2022077510), MoQ의 크기 즉, MoQ 내에 존재하는 RUNNABLE한 프로세스의 개수를 반환한다. pid가 존재하지 않는 프로세스인 경우 -1을 반환한다. 암호가 일치하지 않는 경우 -2를 반환한다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/4f34867b-ecb6-4e65-9b5c-daa86bc79d93)
-<br><br>
+특정 pid를 가진 프로세스를 MoQ로 이동한다. 인자로 독점 자격을 증명할 암호를 받는다. <br>암호가 일치할 경우(2022077510), MoQ의 크기 즉, MoQ 내에 존재하는 RUNNABLE한 프로세스의 개수를 반환한다. pid가 존재하지 않는 프로세스인 경우 -1을 반환한다. 암호가 일치하지 않는 경우 -2를 반환한다. 
+```c
+int setmonopoly(int pid, int password){
+        if(password != 2022077510){
+                cprintf("Invalid password\n");
+                kill(pid);
+                return -2;
+        }
+
+        struct proc* p;
+
+        for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+                if(p->pid == pid){
+                        // move the process from MLFQ to MoQ
+                        moq_move(p);
+                        p->isMoQ = 1;
+                        return moq.size;
+                }
+        }
+
+        return -1;
+}
+```
 password가 일치하지 않는 경우 프로세스를 강제로 종료시키고 -2를 반환한다. <br>암호가 일치하는 경우 ptable을 순회하며 해당 pid를 가진 프로세스를 찾은 후 찾는다면 프로세스가 MoQ에 존재한다는 것을 나타내기 위해 isMoQ 필드를 1로 변경하고 MoQ의 크기를 반환한다. 
 ### monopolize
-MoQ의 프로세스가 CPU를 독점하여 사용하도록 한다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/d0540218-24f5-4c89-a259-1221daea8cfe)<br><br>
+MoQ의 프로세스가 CPU를 독점하여 사용하도록 한다. 
+```c
+void monopolize(){
+        acquire(&monolock);
+        isMoQ = 1;
+        release(&monolock);
+
+        acquire(&mlfqlock);
+        isMLFQ = 0;
+        release(&mlfqlock);
+}
+```
 monopolize가 호출되었음을 알리기 위해 전역변수 isMoQ를 1로 바꾸고 isMLFQ를 0으로 바꾼다. 두 변수는 모든 프로세스가 공유하는 변수이므로 변경하는 코드 앞뒤로 lock을 걸어준다. 
 ### unmonopolize
-독점적 MoQ 스케줄링을 중지하고 기존의 MLFQ 스케줄링으로 돌아간다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/85cce3c4-c3ab-488a-9bb2-d025d781e769) <br><br>
+독점적 MoQ 스케줄링을 중지하고 기존의 MLFQ 스케줄링으로 돌아간다. 
+```c
+void unmonopolize(){
+	acquire(&monolock);
+	isMoQ = 0;
+	release(&monolock);
+
+	acquire(&moq.lock);
+	struct proc* p;
+	for(p = moq.front ; p != 0 ; p = p->next){
+		if(p->state == ZOMBIE && p->isMoQ == 1){
+			moq_dequeue(p);
+		}
+	}
+	release(&moq.lock);
+
+	ticks = 0;
+
+	acquire(&mlfqlock);
+	isMLFQ = 1;
+	release(&mlfqlock);
+}
+```
 MoQ 스케줄링을 중지해야 하므로 전역변수 isMoQ를 0으로 변경한다. 이후 moq에서 실행이 모두 종료된 ZOMBIE 상태의 프로세스들을 제거하기 위해 moq를 순회하며 dequeue한다. 여기서도 마찬가지로 순회하기 전에 moq에 lock을 얻고 순회 후 lock을 해제한다. MLFQ 스케줄링으로 돌아가기 전에 isMLFQ를 1로 변경해 스케줄러에게 알리고 global tick을 0으로 변경한다.
 
 ## Functions
 ### priority_boosting
-starvation을 막기 위해 global tick이 100 ticks가 될 때마다 모든 프로세스들을 L0 큐로 재조정한다. priority boosting이 일어날 때 모든 프로세스들의 time quantum은 초기화된다.<br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/271b6496-1d6a-41e0-81d5-76303cb96fb8) <br><br>
-trap.c의 trap 함수에서 timer interrupt가 올 때마다 global tick을 1씩 증가시키다가 global tick이 100이 되면 priority_boosting을 호출한다. MoQ를 스케줄링 하는 동안은 priority boosting이 발생하지 않으므로 `if(isMoQ == 0 && ticks >= 100)`을 만족할 때만 호출한다. priority_boosting 함수는 다음과 같다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/40702344-7c19-41c2-aceb-5c0f0990cdbc)
-<br><br>
+starvation을 막기 위해 global tick이 100 ticks가 될 때마다 모든 프로세스들을 L0 큐로 재조정한다. priority boosting이 일어날 때 모든 프로세스들의 time quantum은 초기화된다.
+```c
+void
+trap(struct trapframe *tf)
+{
+
+  ...
+
+  switch(tf->trapno){
+  
+  ...
+
+  case T_IRQ0 + IRQ_TIMER:
+    if(cpuid() == 0){
+     //  cprintf("ticks = %d, pid = %d, name = \"test_printf\"", ticks, myproc()->pid);
+      acquire(&tickslock);
+      ticks++;
+	if(isMoQ == 0 && ticks >= 100){
+		priority_boosting();
+		ticks = 0;
+		//cprintf("Priority Boosting done\n");
+	}
+      wakeup(&ticks);
+      release(&tickslock);
+    }
+
+   ...
+
+}
+```
+trap.c의 trap 함수에서 timer interrupt가 올 때마다 global tick을 1씩 증가시키다가 global tick이 100이 되면 priority_boosting을 호출한다. MoQ를 스케줄링 하는 동안은 priority boosting이 발생하지 않으므로 `if(isMoQ == 0 && ticks >= 100)`을 만족할 때만 호출한다. priority_boosting 함수는 다음과 같다. 
+```c
+void priority_boosting(void){
+	// priority boosting is called when ticks >= 100 (implemented in trap.c)
+	struct proc* p;
+	
+	acquire(&ptable.lock);
+	
+	for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+		// move only MLFQ processes
+		if(p->isMoQ == 1) continue;
+
+		// move all L1~L3 processes to L0
+		if(p->queuelevel == 1 || p->queuelevel == 2 || p->queuelevel == 3){
+			dequeue(p, &mlfq[p->queuelevel]);
+			enqueue(p, 0);
+			
+			p->proctick = 0;
+		}
+	}
+
+	release(&ptable.lock);
+	
+
+	mlfq[1].front = 0;
+	mlfq[2].front = 0;
+	mlfq[3].front = 0;
+}
+```
 ptable을 순회하며 L1, L2, L3 레벨에 있는 모든 프로세스들을 해당 큐에서 L0 큐로 이동시킨다. 이 때 모든 프로세스들의 time quantum을 초기화한다. 그리고 L1, L2, L3 큐를 비워준다.
 
 ### enqueue
-allocproc <br><br>
-프로세스를 MLFQ에 넣어주기 위한 함수이다. parameter로 프로세스와 들어갈 MLFQ의 레벨을 받는다.<br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/4d03dbeb-32aa-4567-b2d5-08350e9b6bf9) <br><br>
+프로세스를 MLFQ에 넣어주기 위한 함수이다. parameter로 프로세스와 들어갈 MLFQ의 레벨을 받는다.
+```c
+void enqueue(struct proc* p, int level){
+	if(p->queuelevel != -1){
+		return;
+	}
+		
+	if(level < 0 || level > 3){
+		cprintf("out of level range\n");
+		return;
+	}
+
+	// if the queue is empty
+	if(mlfq_empty(level)){
+		acquire(&mlfq[level].lock);
+		mlfq[level].front = p;
+		mlfq[level].rear = p;
+		release(&mlfq[level].lock);
+	}
+
+	// if the queue is not empty
+	else{	
+		acquire(&mlfq[level].lock);
+		// set the process p as the last process of the queue
+		mlfq[level].rear->next = p;
+		mlfq[level].rear = p;
+		release(&mlfq[level].lock);
+	}
+	
+	// the next process of the last process is null
+	p->next = 0;
+	
+	p->queuelevel = level;
+	p->proctick = 0;
+
+
+	p->priority = 0;
+}
+
+```
 priority boosting이 일어날 때 프로세스의 동기화에 문제가 생기는 것을 방지하기 위해 프로세스의 queuelevel이 -1인지 검사한다. queuelevel이 -1인 프로세스는 다음과 같다. <br>
 * 큐에서 dequeue된 프로세스
 * allocproc 함수에 의해 새롭게 할당된 프로세스 <br>
@@ -128,8 +349,50 @@ priority boosting이 일어날 때 프로세스의 동기화에 문제가 생기
 정상적으로 호출되었다면 프로세스를 해당하는 레벨의 MLFQ에 넣어주고 queuelevel을 level로, proctick(process time quantum)을 0으로 초기화한다.
 
 ### dequeue
-프로세스를 MLFQ에서 빼내기 위한 함수이다. parameter로 프로세스와 프로세스가 속해있는 queue를 받는다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/c89ad0ca-e0c9-4bba-a96a-fd22312d15ec) <br><br>
+프로세스를 MLFQ에서 빼내기 위한 함수이다. parameter로 프로세스와 프로세스가 속해있는 queue를 받는다. 
+```c
+void dequeue(struct proc* p, struct Queue* q){
+	// synchronization
+	if(p->queuelevel != q->level){
+		return;
+	}
+
+	int level = p->queuelevel;
+	if(level < 0 || level > 3){
+		cprintf("out of level range\n");
+		return;
+	}
+
+
+	if(mlfq_empty(level)){
+		cprintf("Empty queue\n");
+		return;
+	}
+	
+	// find the given process in the queue
+	// and if it is found, dequeue it from the queue
+
+	// if the process to be dequeued is front of the queue
+	if(p == mlfq[level].front){
+		acquire(&mlfq[level].lock);
+		mlfq[level].front = p->next;
+		if(mlfq[level].front == 0) mlfq[level].rear = 0;
+		p->next = 0;
+		release(&mlfq[level].lock);
+	}
+	
+	// else, find the process in the queue
+	else{
+		struct proc* find = q->front;
+
+		while(find->next != p) find = find->next;
+		find->next = p->next;
+		if(q->rear == p) q->rear = find;
+		p->next = 0;
+	}
+	p->queuelevel = -1;
+}	
+```
 프로세스가 인자로 받은 큐에 존재하지 않거나 비어있는 큐라면 함수의 실행을 종료시킨다. <br>
 아니라면 큐의 rear에 프로세스를 넣어준다. <br>
 동기화를 위해 MLFQ에 접근할 때는 lock을 얻고, 접근이 끝나면 lock을 해제한다. dequeue가 성공적으로 일어났다면 queuelevel을 -1로 바꾸어 이후 enqueue되어 스케줄링 될 수 있도록 한다.
@@ -137,20 +400,101 @@ priority boosting이 일어날 때 프로세스의 동기화에 문제가 생기
 ### move
 프로세스를 한 MLFQ에서 빼내서(dequeue) 다른 레벨의 MLFQ로 이동(enqueue)시킨다.
 ### moq_dequeue
-MoQ에서 프로세스를 빼내기 위한 함수이다.<br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/c738b87e-fca6-41b6-adb2-27a9b4e01ce7) <br>
+MoQ에서 프로세스를 빼내기 위한 함수이다.
+```c
+void moq_dequeue(struct proc* p){
+	if(p->isMoQ != 1){
+		cprintf("This process is not in MoQ\n");
+		return;
+	}
+	
+	// if the process to be dequeued is front of MoQ
+	if(p == moq.front){
+                acquire(&moq.lock);
+                moq.front = p->next;
+		
+		// if the queue is empty after dequeue operation
+                if(moq.front == 0) moq.rear = 0;
+
+                p->next = 0;
+                release(&moq.lock);
+	}
+	else{
+		acquire(&moq.lock);
+
+		// find previous process of p in MoQ
+		struct proc* find = moq.front;
+		while(find->next != p) find = find->next;
+
+                find->next = p->next;
+		
+                if(moq.rear == p) moq.rear = find;
+                
+		p->next = 0;
+		release(&moq.lock);
+	}
+
+	p->isMoQ = 0;
+}
+```
 프로세스가 MoQ에 있지 않다면 함수를 강제로 종료시킨다. <br>
 아니라면 MoQ에서 빼내고 프로세스의 isMoQ를 0으로 변경한다. 마찬가지로 MoQ에 접근할 때는 lock을 얻고 접근이 끝나면 lock을 해제한다.
 
 ### moq_move
-setmonopoly를 호출해서 프로세스를 MoQ로 이동시킬 때 사용된다. <br><br>
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/44976c6c-a95f-41c0-9274-0392527f1b24) <br><br>
+setmonopoly를 호출해서 프로세스를 MoQ로 이동시킬 때 사용된다. 
+```c
+void moq_move(struct proc* p){
+        if(p == 0) return;
+
+        int level = p->queuelevel;
+
+        // dequeue the process from previous MLFQ
+        dequeue(p, &mlfq[level]);
+
+        acquire(&ptable.lock);
+
+        if(p->queuelevel != -1) return;
+
+        // enqueue the process in MoQ
+
+        // if MoQ is empty
+        if(moq.front == 0){
+                moq.front = p;
+                moq.rear = p;
+        }
+
+        // if MoQ is not empty
+        else{
+                moq.rear->next = p;
+                moq.rear = p;
+                p->next = 0;
+        }
+
+	// number of RUNNABLE process of MoQ increases
+        if(p->state == RUNNABLE) moq.size++;
+
+        release(&ptable.lock);
+
+        p->isMoQ = 1;
+        p->queuelevel = 99;
+}
+```
 프로세스를 MoQ로 이동하기 전에 기존에 프로세스가 존재하던 MLFQ에서 dequeue한다. 이 때 dequeue가 성공적으로 이루어졌다면 프로세스의 queuelevel이 -1이어야한다. 따라서 dequeue 이후 프로세스의 queuelevel이 -1이 아니라면 함수를 강제로 종료한다.    
 이후 프로세스를 MoQ에 집어넣고 MoQ의 크기를 1만큼 증가시킨다. 프로세스의 isMoQ를 1로 바꾸어 MoQ 스케줄링의 대상이 된다는 것을 나타내고 queuelevel을 99로 변경시켜준다.
 
 
 ## Scheduler
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/7fea9e9a-48cf-4b8f-bef4-0a4c503f9a13) <br><br>
+```c
+// Common CPU setup code.
+static void
+mpmain(void)
+{
+  cprintf("cpu%d: starting %d\n", cpuid(), cpuid());
+  idtinit();       // load idt register
+  xchg(&(mycpu()->started), 1); // tell startothers() we're up
+  scheduler();     // start running processes
+}
+```
 main.c의 mpmain 함수에서 프로세스들이 공통으로 사용하는 CPU를 초기화하고 proc.c의 scheduler 함수를 호출해 프로세스 스케줄링을 시작한다. <br><br>
 ### Entire Scheduler
 전체 scheduler 코드는 다음과 같다.
