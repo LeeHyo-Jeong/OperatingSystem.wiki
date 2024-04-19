@@ -137,7 +137,7 @@ priority boosting이 일어날 때 프로세스의 동기화에 문제가 생기
 ### move
 프로세스를 한 MLFQ에서 빼내서(dequeue) 다른 레벨의 MLFQ로 이동(enqueue)시킨다.
 ### moq_dequeue
-MoQ에서 프로세스를 빼내기 위한 함수이다.
+MoQ에서 프로세스를 빼내기 위한 함수이다.<br><br>
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/c738b87e-fca6-41b6-adb2-27a9b4e01ce7) <br>
 프로세스가 MoQ에 있지 않다면 함수를 강제로 종료시킨다. <br>
 아니라면 MoQ에서 빼내고 프로세스의 isMoQ를 0으로 변경한다. 마찬가지로 MoQ에 접근할 때는 lock을 얻고 접근이 끝나면 lock을 해제한다.
@@ -154,8 +154,283 @@ setmonopoly를 호출해서 프로세스를 MoQ로 이동시킬 때 사용된다
 main.c의 mpmain 함수에서 프로세스들이 공통으로 사용하는 CPU를 초기화하고 proc.c의 scheduler 함수를 호출해 프로세스 스케줄링을 시작한다. <br><br>
 ### Entire Scheduler
 전체 scheduler 코드는 다음과 같다.
+<details>
+<summary>scheduler 코드 보기</summary>
+
 ```c
+void scheduler(void){
+	struct proc* p = 0;
+	struct cpu* c = mycpu();
+	// there is no process which is using this cpu
+	c->proc = 0;
+
+	// set up time quantum and level for each queue
+	for(int i = 0 ; i < 4 ; i++){
+		mlfq[i].tq = 2 * i + 2;
+		mlfq[i].level = i;
+	}
+
+	for(;;){
+		// check if monopolize called
+		// if monopolize called, execute MoQ scheduler
+		if(isMoQ == 1 && isMLFQ == 0) {
+       			for(p = moq.front ; p != 0 ; p = p->next){
+                		if(p->state != RUNNABLE) continue;
+        			
+                		// run the process in MoQ
+				// to switch context, acquire ptable lock
+				acquire(&ptable.lock);
+                		c->proc = p;
+                		switchuvm(p);
+                		p->state = RUNNING;
+                		swtch(&(c->scheduler), p->context);
+                		switchkvm();
+				release(&ptable.lock);
+
+                		c->proc = 0;
+
+				if(p->state == ZOMBIE){
+					moq_dequeue(p);
+				}
+				
+				// if MoQ is empty, call unmonopolize
+				if(moq.front == 0){
+					unmonopolize();
+				}
+        		}
+		}
+
+		// if monopolize not called
+		// execute MLFQ scheduler
+		else if(isMLFQ == 1 && isMoQ == 0){
+			sti();
+			
+			acquire(&ptable.lock);
+			for(int level = 0 ; level < 3 ; level++){
+                        	for(p = mlfq[level].front ; p != 0 ; p = p->next){
+                                	if(p->state != RUNNABLE) continue;
+			
+					// run the process
+					c->proc = p;
+					switchuvm(p);
+					p->state = RUNNING;
+					p->proctick++;
+                               		swtch(&(c->scheduler), p->context);
+					switchkvm();
+
+                                	// process done running
+                                	c->proc = 0;
+							
+                        	        // if the process end up its job during time quantum
+                        	        if(p->state == ZOMBIE){
+                        	                dequeue(p, &mlfq[level]);
+                        	        }
+
+					// to avoid moving SLEEPING process, check if the process if RUNNABLE
+					else if(p->state == RUNNABLE){
+                        	        	// L0 process used up its time quantum
+                        	        	// and it has even pid
+						if(p->queuelevel == 0 && p->proctick >= mlfq[0].tq){ 
+							if(p->pid % 2 == 0){
+								move(p, 2);
+							}
+                                			// it has odd pid
+                                			else if(p->pid % 2 != 0){
+							 	move(p, 1);
+							}
+						}	
+						else if(p->queuelevel == 1 && p->proctick >= mlfq[1].tq){
+							move(p, 3);
+						}
+						else if(p->queuelevel == 2 && p->proctick >= mlfq[2].tq){
+							move(p, 3);
+						}
+                        		}
+				}
+			}
+
+			// L3
+			if(mlfq[3].front != 0 && mlfq[1].front == 0 && mlfq[2].front == 0){
+				struct proc* max = mlfq[3].front;
+				struct proc* find = 0;
+				
+				int max_priority = max->priority;
+
+				// find a process that has maximum priority in L3
+				for(find = mlfq[3].front ; find != 0 ; find = find->next){
+					if(find->state != RUNNABLE) continue;
+					if(find->priority > max_priority){
+						max_priority = find->priority;
+						max = find;
+					}
+				}		
+			
+				if(max == 0){
+					release(&ptable.lock);
+					continue;			
+				}
+
+				// run the process
+                        	c->proc = max;
+                        	switchuvm(max);
+                        	max->state = RUNNING;
+                        	max->proctick++;
+                        	swtch(&(c->scheduler), max->context);
+                        	switchkvm();
+                        	      
+				// process done running
+                        	c->proc = 0;
+                	
+		        	// if the process end up its job during time quantum
+                	        if(max->state == ZOMBIE){
+                        	    	dequeue(max, &mlfq[3]);
+                        	}
+			
+				// if the process has used up its time quantum
+				if(max->state == RUNNABLE && max->proctick >= mlfq[3].tq){
+					max->proctick = 0;
+					setpriority(max->pid, (max->priority)-1);
+				}
+			}
+                	release(&ptable.lock);
+		}
+	}
+}
+```
+</details>
+
+### MoQ Scheduler
+scheduler 함수 내에서 MoQ 스케줄러 파트는 다음과 같다. <br>
+```c
+        // check if monopolize called
+        // if monopolize called, execute MoQ scheduler
+	if(isMoQ == 1 && isMLFQ == 0) {
+                for(p = moq.front ; p != 0 ; p = p->next){
+              	if(p->state != RUNNABLE) continue;
+        			
+                // run the process in MoQ
+		// to switch context, acquire ptable lock
+		acquire(&ptable.lock);
+                c->proc = p;
+                switchuvm(p);
+                p->state = RUNNING;
+                swtch(&(c->scheduler), p->context);
+                switchkvm();
+		release(&ptable.lock);
+
+                c->proc = 0;
+
+		if(p->state == ZOMBIE){
+			moq_dequeue(p);
+		}
+				
+		// if MoQ is empty, call unmonopolize
+		if(moq.front == 0){
+			unmonopolize();
+		}
+        }
+}
 
 ```
+scheduler에서 무한루프를 돌며 monopolize가 호출되면 MoQ 스케줄러를 실행한다. monopolize가 호출되어 isMoQ가 1이 되고 isMLFQ가 1이 되면 위의 코드를 실행한다.   
+MoQ를 순회하며 RUNNABLE한 프로세스를 찾고 FCFS 방식으로 스케줄링한다. MoQ 내의 프로세스가 모두 실행되어 MoQ가 비게 되면 unmonopolize를 호출해 다시 MLFQ 스케줄링으로 돌아간다. <br>
+
 ### MLFQ Scheduler
-### MoQ Scheduler
+scheduler 함수 내에서 MLFQ 스케줄러 파트는 다음과 같다. <br>
+```c
+        // if monopolize not called
+        // execute MLFQ scheduler
+        else if(isMLFQ == 1 && isMoQ == 0){
+		sti();
+			
+		acquire(&ptable.lock);
+		for(int level = 0 ; level < 3 ; level++){
+                        for(p = mlfq[level].front ; p != 0 ; p = p->next){
+                                if(p->state != RUNNABLE) continue;
+			
+				// run the process
+				c->proc = p;
+				switchuvm(p);
+				p->state = RUNNING;
+				p->proctick++;
+                               	swtch(&(c->scheduler), p->context);
+				switchkvm();
+
+                                // process done running
+                                c->proc = 0;
+							
+                        	// if the process end up its job during time quantum
+                        	if(p->state == ZOMBIE){
+                        	        dequeue(p, &mlfq[level]);
+                        	}
+
+				// to avoid moving SLEEPING process, check if the process if RUNNABLE
+				else if(p->state == RUNNABLE){
+                                	// L0 process used up its time quantum
+                       	        	// and it has even pid
+					if(p->queuelevel == 0 && p->proctick >= mlfq[0].tq){ 
+						if(p->pid % 2 == 0){
+							move(p, 2);
+						}
+                               			// it has odd pid
+                               			else if(p->pid % 2 != 0){
+						 	move(p, 1);
+						}
+					}	
+					else if(p->queuelevel == 1 && p->proctick >= mlfq[1].tq){
+						move(p, 3);
+					}
+					else if(p->queuelevel == 2 && p->proctick >= mlfq[2].tq){
+						move(p, 3);
+					}
+                       		}
+			}
+		}
+
+		// L3
+		if(mlfq[3].front != 0 && mlfq[1].front == 0 && mlfq[2].front == 0){
+			struct proc* max = mlfq[3].front;
+			struct proc* find = 0;
+				
+			int max_priority = max->priority;
+
+			// find a process that has maximum priority in L3
+			for(find = mlfq[3].front ; find != 0 ; find = find->next){
+				if(find->state != RUNNABLE) continue;
+				if(find->priority > max_priority){
+					max_priority = find->priority;
+					max = find;
+				}
+			}		
+			
+			if(max == 0){
+				release(&ptable.lock);
+				continue;			
+			}
+
+			// run the process
+                       	c->proc = max;
+                       	switchuvm(max);
+                       	max->state = RUNNING;
+                       	max->proctick++;
+                       	swtch(&(c->scheduler), max->context);
+                      	switchkvm();
+                        	      
+			// process done running
+                       	c->proc = 0;
+                	
+		       	// if the process end up its job during time quantum
+                        if(max->state == ZOMBIE){
+                       	    	dequeue(max, &mlfq[3]);
+                       	}
+		
+			// if the process has used up its time quantum
+			if(max->state == RUNNABLE && max->proctick >= mlfq[3].tq){
+				max->proctick = 0;
+				setpriority(max->pid, (max->priority)-1);
+			}
+		}
+               	release(&ptable.lock);
+	}
+}
+```
