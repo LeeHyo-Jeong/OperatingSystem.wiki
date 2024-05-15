@@ -17,7 +17,7 @@ OS마다 다르지만 프로세스는 작업을 수행하기 위해 32~64MB의 �
 ## type
 ### proc
 기존에 정의되어있는 proc 구조체에 다음 필드들을 추가해 LWP의 기능을 할 수 있도록 하였다.
-```
+```c
 struct proc {
 ...
     thread_t tid;
@@ -31,14 +31,14 @@ struct proc {
 ### thread_t
 types.h에 새로운 타입을 정의하였다.  
 thread_t 타입 변수는 tid를 값으로 가지므로 다음과 같이 정의하였다.
-```
+```c
 typedef int thread_t;
 ```
 
 ## allocproc
 xv6의 main 함수에서 userinit을 호출하고, userinit에서는 allocproc을 호출하여 첫 번째 프로세스를 생성한다.  
 allocproc을 통해 생성된 프로세스를 메인 스레드로 설정하기 위해 allocproc을 다음과 같이 수정한다.
-```
+```c
 static struct proc* allocproc(void){
     ...
     found:
@@ -55,7 +55,7 @@ static struct proc* allocproc(void){
 ## growproc
 malloc에서 growproc을 호출하여 프로세스 또는 스레드의 메모리 공간을 늘리거나 줄인다.  
 스레드에서 malloc을 호출해 메모리 공간을 늘리면 같은 프로세스 내의 다른 스레드들에게도 메모리 공간이 늘어났음을 알려야 한다. 따라서 ptable을 돌며 같은 프로세스 내의 스레드들의 sz 필드를 업데이트 해준다.
-```
+```c
 int growproc(int n){
     ...
     main->sz = sz;
@@ -71,7 +71,7 @@ int growproc(int n){
 ## exit
 하나의 스레드에서 exit이 호출되면 그 프로세스 내의 모든 스레드가 종료되어야 한다.  
 따라서 ptable을 돌며 같은 프로세스 내의 스레드를 종료하도록 수정하였다.
-```
+```c
 void exit(void){
     ...
     for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
@@ -139,7 +139,7 @@ exec이 실행되는 순간 다른 스레드들은 모두 종료된다.
 ### test function
 기존의 pthread_lock_linux.c에 구현되어 있는 test code에서는 race condition이 잘 일어나지 않아 thread_func 함수를 수정하고 test 함수를 추가하였다.  
 test 함수는 한 스레드가 일 하는 시간을 길게 만들고 결국 매개변수에 1을 더한 값을 리턴하여 thread_func 함수 안에 있는 for loop의 각 iteration마다 shared_resource의 값이 1씩 커진다.
-```
+```c
 
 ...
 int test(int n){
@@ -175,7 +175,7 @@ NUM_ITERS = 100, NUM_THREADS = 1000으로 바꾸고 테스트를 진행하였다
 wakeup1과 wakeup 함수를 혼동해서 사용해 생긴 문제이다.  
 proc.c를 보면 wakeup에서 lock을 얻고 wakeup1을 호출해 실제로 wakeup1에서 ptable을 순회하며 프로세스들을 RUNNABLE하게 바꾸어준다.  
 thread_exit 함수를 구현할 때 이미 ptable을 순회하기 위해 lock을 얻은 상태이므로 wakeup이 아닌 wakeup1을 호출해야했는데, wakeup을 호출하여 ptable에 대한 lock을 두 번 얻으려 해서 panic:acquire 문제가 발생하였다.
-```
+```c
 // inside proc.c thread_exit function
 if(curproc->mainFlag == 0){
     //wakeup(curproc->main); 을 다음과 같이 수정
@@ -189,7 +189,7 @@ else{
 ## panic: remap
 panic: remap은 스레드의 스택을 제대로 설정하지 않아 발생한 문제이다.  
 thread_create에서 다음과 같은 코드를 추가해 같은 프로세스 안에 있는 스레드들의 메모리 크기를 같도록 설정해 주어서 이 문제를 해결하였다.
-```
+```c
 // inside proc.c thread_create function
 struct proc* q;
 for(q = ptable.proc ; q < &ptable.proc[NPROC] ; q++){
@@ -202,7 +202,7 @@ for(q = ptable.proc ; q < &ptable.proc[NPROC] ; q++){
 ## 프로그램이 종료되자마자 쉘이 재부팅 되는 문제
 쉘에서 실행 결과는 정상적으로 나오는데 프로그램이 종료되자마자 쉘이 재부팅되는 문제가 발생했다.  
 여러 원인이 있겠지만 나의 경우 스레드가 exit을 호출하면 같은 프로세스 내의 스레드를 모두 종료시켜야 하는데, exit 함수 내에 이 메커니즘을 구현하지 않아서 생겼던 문제이다. exit 함수 내에 이 메커니즘을 구현하여 문제를 해결했다.
-```
+```c
 // inside proc.c exit function
 acquire(&ptable.lock);
 for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
