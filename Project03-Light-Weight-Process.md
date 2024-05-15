@@ -1,5 +1,19 @@
 # [Design]
+## Light Weight Process
+
+## main thread
 # [Implement]
+## fork
+## exec
+## sbrk
+## kill
+## sleep
+## allocproc
+## growproc
+## exit
+## thread_create
+## thread_exit
+## thread_join
 # [Result]
 ## thread_test
 ### test 1
