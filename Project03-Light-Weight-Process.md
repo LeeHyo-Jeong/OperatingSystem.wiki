@@ -94,6 +94,7 @@ void exit(void){
 }
 ```
 ## thread_create
+새 스레드를 생성하고 시작한다.  
 기존에 xv6에 구현되어 있는 exec.c의 exec, proc.c의 fork 함수를 참고하였다.  
 ```c
 int thread_create(thread_t *thread, void *(start_routine)(void *), void *arg)
@@ -186,6 +187,57 @@ file descriptor를 복사해 새로운 스레드가 동일 파일을 열도록 �
 	release(&ptable.lock);
 ```
 ## thread_exit
+스레드를 종료하고 값을 반환한다. 모든 스레드는 반드시 이 함수를 통해 종료한다.  
+기존에 xv6에 구현되어 있는 proc.c의 exit 함수를 참고하였다.
+```c
+void thread_exit(void *retval)
+```
+`retval`: 스레드를 종료한 후 join 함수에서 받아갈 값이다.
+<br>
+함수의 전반적인 흐름은 다음과 같다.  
+<br>
+**openfile 닫기**  
+현재 스레드가 열어 놓은 모든 파일을 닫는다.
+```c
+	// close all open files
+	for(fd = 0 ; fd < NOFILE ; fd++){
+		if(curproc->ofile[fd]){
+			fileclose(curproc->ofile[fd]);
+			curproc->ofile[fd] = 0;
+		}
+	}
+```
+**종료 후 부모 메인 스레드 깨우기**  
+메인 스레드가 현재 스레드가 종료되기를 기다리고 있을 수 있으므로 메인 스레드를 깨운다.
+```c
+	// main might be sleeping in wait()
+	//wakeup1(curproc->main);
+	if(curproc->mainFlag == 0){
+		wakeup1(curproc->main);
+	}
+	else{
+		wakeup1(curproc);
+	}
+```
+**고아 스레드 처리**  
+현재 스레드가 종료되었으므로 현재 스레드의 자식 스레드들의 부모를 initproc으로 설정하여 initproc이 자식 스레드들이 종료 후 리턴 값을 받을 수 있도록 한다.
+```c
+	// pass abandoned children in init
+	for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+		if(p->parent == curproc){
+			p->parent = initproc;
+			if(p->state == ZOMBIE)
+				wakeup1(initproc);
+		}
+	}
+```
+**리턴 값 저장**  
+join 함수에서 받을 리턴 값을 저장한다.
+```c
+	// save return value
+	curproc->retval = retval;
+```
+
 ## thread_join
 # [Result]
 ## thread_test
