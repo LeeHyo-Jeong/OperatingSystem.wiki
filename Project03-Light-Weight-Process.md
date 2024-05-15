@@ -1,14 +1,25 @@
 # [Design]
 ## Light Weight Process
+일반적으로 프로세스는 서로 독립적으로 실행되고, 자원을 공유하지 않으며 서로 별개의 주소 공간과 file descriptor를 가진다. 그러나 Light Weight Process(Thread)는 같은 프로세스 내의 다른 LWP와 자원과 주소 공간 등을 공유해 멀티태스킹을 가능하게 해준다.  
+같은 프로세스 내에 있는 스레드들은 프로세스 내의 code section, data section, open files을 공유하면서 실행된다.  
+따라서 한 스레드가 프로세스 자원을 변경하면, 같은 프로세스 내에 있는 스레드들은 그 결과를 즉시 확인 수 있다.  
+그러나 스레드들은 독립적으로 실행될 수 있도록 자신만의 레지스터와 스택을 갖는다.  
+OS마다 다르지만 프로세스는 작업을 수행하기 위해 32~64MB의 물리 메모리를 점유한다. 그러나 스레드는 1MB 이내의 메모리만 점유한다. 따라서 스레드를 Light Weight Process라고 부른다.  
+스레드를 사용하면 프로세스 내 자원들과 메모리를 공유하기 때문에 메모리 공간과 시스템 자원의 소모가 줄어들며, multicore CPU에서는 각각의 스레드가 다른 프로세서에서 병렬로 수행될 수 있으므로 병렬성이 증가한다.
+
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/9fca3816-abf9-4885-a42d-b50e8cff9d49)
 
 ## main thread
+메인 스레드는 프로그램이 시작하면 가장 먼저 실행되는 스레드이다.  
+모든 스레드는 메인 스레드로부터 생성되며, 모든 스레드들이 종료된 후 메인 스레드에서 join이 종료된다.  
+
 # [Implement]
-## fork
-## exec
-## sbrk
-## kill
-## sleep
+## type
+### proc
+### thread_t
 ## allocproc
+xv6의 main 함수에서 userinit을 호출하고, userinit에서는 allocproc을 호출하여 첫 번째 프로세스를 생성한다.  
+allocproc을 통해 생성된 프로세스를 메인 스레드로 설정하기 위해 allocproc을 다음과 같이 수정한다.
 ## growproc
 ## exit
 ## thread_create
@@ -119,12 +130,13 @@ for(q = ptable.proc ; q < &ptable.proc[NPROC] ; q++){
 ```
 ## 프로그램이 종료되자마자 쉘이 재부팅 되는 문제
 쉘에서 실행 결과는 정상적으로 나오는데 프로그램이 종료되자마자 쉘이 재부팅되는 문제가 발생했다.  
-스레드가 exit을 호출하면 같은 프로세스 내의 스레드를 모두 종료시켜야 하는데, exit 함수 내에 이 메커니즘을 구현하지 않아서 생겼던 문제이다. exit 함수 내에 이 메커니즘을 구현하여 문제를 해결했다.
+여러 원인이 있겠지만 나의 경우 스레드가 exit을 호출하면 같은 프로세스 내의 스레드를 모두 종료시켜야 하는데, exit 함수 내에 이 메커니즘을 구현하지 않아서 생겼던 문제이다. exit 함수 내에 이 메커니즘을 구현하여 문제를 해결했다.
 ```
 // inside proc.c exit function
 acquire(&ptable.lock);
 for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
     if(p->pid == curproc->pid && p->tid != curproc->tid){
+        kfree(p->kstack);
         p->kstack = 0;
         p->pid = 0;
         p->tid = 0;
