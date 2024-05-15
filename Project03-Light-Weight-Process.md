@@ -38,4 +38,41 @@ exec이 실행되는 순간 다른 스레드들은 모두 종료된다.
 프로그램이 fork를 통해 두 개의 프로세스로 나누어진 뒤, 각각 5개의 스레드를 생성한다.  
 그 중 부모 프로세스쪽의 스레드 하나가 자식 프로세스를 kill 한다.  
 부모 프로세스의 스레드는 kill에 영향을 받지 않고, 자식 프로세스의 스레드들은 모두 즉시 종료된다. zombie 프로세스 또한 발생하지 않는다.
+
+## Lock / Unlock
+### test function
+기존의 pthread_lock_linux.c에 구현되어 있는 test code에서는 race condition이 잘 일어나지 않아 thread_func 함수를 수정하고 test 함수를 추가하였다.  
+test 함수는 한 스레드가 일 하는 시간을 길게 만들고 결국 매개변수에 1을 더한 값을 리턴하여 thread_func 함수 안에 있는 for loop의 각 iteration마다 shared_resource의 값이 1씩 커진다.
+```
+
+...
+int test(int val){
+    int res = 0;
+    for(int i = 0 ; i < 10 ; i++) res += i;
+    return val + 1;
+}
+
+...
+void* thread_func(void* arg){
+    int tid = *(int*)arg;
+    lock(&s);
+    for(int i = 0 ; i < NUM_ITERS ; i++){
+        shared_resource = test(shared_resource);
+    }
+    unlock(&s);
+    pthread_exit(NULL);
+}
+
+...
+```
+NUM_ITERS = 100, NUM_THREADS = 1000으로 바꾸고 테스트를 진행하였다.
+### lock / unlock을 사용하지 않는 경우
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/a8336266-f48e-4b71-80ca-7c6f63a834c5)
+<br>
+10번 테스트를 진행하였을 때 race condition이 일어나 shared_variable의 최종 값이 계속 변하는 것을 알 수 있다.
+### lock / unlock을 사용한 경우
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/df44799b-c3e8-402e-b627-077a57820b35)
+<br>
+10번 테스트를 진행하였을 때 모두 race condition이 일어나지 않았다.  
+1000개의 스레드가 각각 shared_variable을 100씩 증가시켜서 shared_variable의 값이 100000이 된 것을 알 수 있다.
 # [Trouble Shooting]
