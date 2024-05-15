@@ -239,6 +239,50 @@ join 함수에서 받을 리턴 값을 저장한다.
 ```
 
 ## thread_join
+지정한 스레드가 종료되기를 기다리고, 스레드가 thread_exit을 통해 반환한 값을 받아온다. 스레드가 이미 종료되었다면 즉시 반환한다.  
+기존에 xv6에 구현되어 있는 proc.c의 wait 함수를 참고하였다.  
+```c
+int thread_join(thread_t thread, void **retval)
+```
+`thread`: join할 스레드의 id  
+`retval`: 스레드가 반환할 값 지정  
+`return`: 정상적으로 join했다면 0을, 그렇지 않다면 0이 아닌 값을 반환한다.  
+  
+
+함수의 전반적인 흐름은 다음과 같다.  
+
+**ZOMBIE 상태인 자식 스레드 탐색 후 해제**  
+ptable을 돌며 thread_exit을 호출해 ZOMBIE상태가 된 자식 스레드를 탐색한 후 종료한다.
+```c
+	acquire(&ptable.lock);
+	for(;;){
+		havekids = 0;
+		// scan through table looking for exited thread
+		for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+			if(p->tid != thread)
+				continue;
+			havekids = 1;
+			if(p->state == ZOMBIE){
+				// found one
+				*retval = p->retval;
+				kfree(p->kstack);
+				p->kstack = 0;
+				p->pid = 0;
+				p->tid = 0;
+				p->parent = 0;
+				p->main = 0;
+				p->name[0] = 0;
+				p->killed =0;
+				p->state = UNUSED;
+				p->threadFlag = 0;
+				p->mainFlag = 0;
+				p->retval = 0;
+		
+				release(&ptable.lock);
+				return 0;
+			}
+		}
+```
 # [Result]
 ## thread_test
 ### test 1
@@ -323,7 +367,7 @@ thread_exit 함수를 구현할 때 이미 ptable을 순회하기 위해 lock을
 // inside proc.c thread_exit function
 if(curproc->mainFlag == 0){
     //wakeup(curproc->main); 을 다음과 같이 수정
-    wakeup1(curproc0>main(;
+    wakeup1(curproc0>main);
 }
 else{
     //wakeup(curproc); 을 다음과 같이 수정
