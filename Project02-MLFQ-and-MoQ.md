@@ -1,4 +1,4 @@
-# <Design>
+# [Design]
 ## Synchronizatioin
 multitasking 환경에는 여러 프로세스(또는 스레드)가 공유하는 자원이 있다.<br>이 때 race condition이 발생하면 공유 자원의 신뢰성이 떨어진다.<br>이 문제를 해결하기 위한 메커니즘이 synchronization이다. <br><br>
 critical section은 프로세스가 공유 자원에 접근하는 영역이다. <br>synchronization 메커니즘을 이용해 critical section에 한 번에 하나의 프로세스만 접근할 수 있도록 하여 race condition을 막는다.
@@ -60,7 +60,7 @@ CPU에 의해 현재 실행 중인 상태
 <br><br>
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem-Project02/assets/110414606/5799df56-7f51-4b99-a06f-fcc3ebd02862)
 
-# <Implement>
+# [Implement]
 ## Structures
 ### proc
 ```c
