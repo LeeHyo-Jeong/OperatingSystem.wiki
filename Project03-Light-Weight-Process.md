@@ -46,10 +46,10 @@ test 함수는 한 스레드가 일 하는 시간을 길게 만들고 결국 매
 ```
 
 ...
-int test(int val){
-    int res = 0;
-    for(int i = 0 ; i < 10 ; i++) res += i;
-    return val + 1;
+int test(int n){
+    int cnt = 0;
+    for(int i = 0 ; i < 100 ; i++) cnt += i;
+    return n + 1;
 }
 
 ...
@@ -67,12 +67,62 @@ void* thread_func(void* arg){
 ```
 NUM_ITERS = 100, NUM_THREADS = 1000으로 바꾸고 테스트를 진행하였다.
 ### lock / unlock을 사용하지 않는 경우
-![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/a8336266-f48e-4b71-80ca-7c6f63a834c5)
-<br>
+![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/e0f16b42-56c8-4b3d-804c-6ffdf9f66d83)<br>
 10번 테스트를 진행하였을 때 race condition이 일어나 shared_variable의 최종 값이 계속 변하는 것을 알 수 있다.
 ### lock / unlock을 사용한 경우
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/df44799b-c3e8-402e-b627-077a57820b35)
 <br>
 10번 테스트를 진행하였을 때 모두 race condition이 일어나지 않았다.  
-1000개의 스레드가 각각 shared_variable을 100씩 증가시켜서 shared_variable의 값이 100000이 된 것을 알 수 있다.
+100개의 스레드가 각각 shared_variable을 1000씩 증가시켜서 shared_variable의 값이 100000이 된 것을 알 수 있다.
 # [Trouble Shooting]
+## panic: acquire
+wakeup1과 wakeup 함수를 혼동해서 사용해 생긴 문제이다.  
+proc.c를 보면 wakeup에서 lock을 얻고 wakeup1을 호출해 실제로 wakeup1에서 ptable을 순회하며 프로세스들을 RUNNABLE하게 바꾸어준다.  
+thread_exit 함수를 구현할 때 이미 ptable을 순회하기 위해 lock을 얻은 상태이므로 wakeup이 아닌 wakeup1을 호출해야했는데, wakeup을 호출하여 ptable에 대한 lock을 두 번 얻으려 해서 panic:acquire 문제가 발생하였다.
+```
+// inside proc.c thread_exit function
+if(curproc->mainFlag == 0){
+    //wakeup(curproc->main); 을 다음과 같이 수정
+    wakeup1(curproc0>main(;
+}
+else{
+    //wakeup(curproc); 을 다음과 같이 수정
+    wakeup1(curproc);
+}
+```
+## panic: remap
+panic: remap은 스레드의 스택을 제대로 설정하지 않아 발생한 문제이다.  
+thread_create에서 다음과 같은 코드를 추가해 같은 프로세스 안에 있는 스레드들의 메모리 크기를 같도록 설정해 주어서 이 문제를 해결하였다.
+```
+// inside proc.c thread_create function
+struct proc* q;
+for(q = ptable.proc ; q < &ptable.proc[NPROC] ; q++){
+    if(q->pid == p->pid){
+        q->sz = p->sz;
+        switchuvm(q);
+    }
+}
+```
+## 프로그램이 종료되자마자 쉘이 재부팅 되는 문제
+쉘에서 실행 결과는 정상적으로 나오는데 프로그램이 종료되자마자 쉘이 재부팅되는 문제가 발생했다.  
+스레드가 exit을 호출하면 같은 프로세스 내의 스레드를 모두 종료시켜야 하는데, exit 함수 내에 이 메커니즘을 구현하지 않아서 생겼던 문제이다. exit 함수 내에 이 메커니즘을 구현하여 문제를 해결했다.
+```
+// inside proc.c exit function
+acquire(&ptable.lock);
+for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+    if(p->pid == curproc->pid && p->tid != curproc->tid){
+        p->kstack = 0;
+        p->pid = 0;
+        p->tid = 0;
+        p->parent = 0;
+        p->main = 0;
+        p->name[0] = 0;
+        p->killed = 0;
+        p->state = UNUSED;
+        p->threadFlag = 0;
+        p->mainFlag = 0;
+        p->retval = 0;
+    }
+}
+release(&ptable.lock);
+```
