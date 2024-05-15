@@ -94,6 +94,97 @@ void exit(void){
 }
 ```
 ## thread_create
+기존에 xv6에 구현되어 있는 exec.c의 exec, proc.c의 fork 함수를 참고하였다.  
+```c
+int thread_create(thread_t *thread, void *(start_routine)(void *), void *arg)
+```
+`thread`: 해당 주소에 스레드의 id를 저장한다.  
+`start_routine`: 스레드가 시작할 함수를 지정한다. 새로운 스레드가 만들어지면 그 스레드는 start_routine이 가리키는 함수에서 시작한다.  
+`arg`: 스레드의 start_routine에 전달할 인자이다.  
+`return`: 스레드가 성공적으로 만들어졌으면 0, 에러가 있다면 0이 아닌 값을 반환한다.  
+<br>
+함수의 전반적인 흐름은 다음과 같다.  
+<br>
+**새로운 스레드 할당**  
+allocproc 함수를 사용해 새로운 스레드를 할당한다.  
+allocproc 함수에서 mainFlag를 1로 초기화한다. 그러나 thread_create로 만들어지는 스레드는 메인 스레드가 아니므로 mainFlag를 0으로 바꾸어준다.  또한 allocproc에서 nextpid를 1 증가시키지만 thread_create 함수 내에서는 allocproc을 이용해 프로세스가 아니라 스레드를 할당한 것이므로 증가시킨 nextpid를 다시 1 감소시켜준다.   
+```c
+	// allocate light weight process
+	if((np = allocproc()) == 0)
+		return -1;
+	nextpid--;
+	np->mainFlag = 0;
+```
+**메인 스레드 탐색**  
+myproc()으로 얻은 현재 스레드가 메인 스레드가 아니라면 메인 스레드를 찾아서 변수 p에 할당한다.
+```c
+	// if curproc is not a main thread, find main thread
+	acquire(&ptable.lock);
+	if(curproc->mainFlag == 0){
+		for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+			if(p->pid == curproc->pid && p->threadFlag == 1 && p->mainFlag == 1){
+				break;
+			}
+		}
+	}
+
+	else{
+		p = curproc;
+	}
+```
+**스레드 스택 설정**  
+스레드의 메모리 크기를 페이지 경계로 반올림하고, 새로운 스레드 스택을 위한 메모리를 할당한다.
+```c
+	p->sz = PGROUNDUP(p->sz);
+	if((p->sz = allocuvm(p->pgdir, p->sz, p->sz + 2*PGSIZE)) == 0)
+		return -1;
+	
+	clearpteu(p->pgdir, (char*)((p->sz)-2*PGSIZE));
+```
+**스레드 공유 메모리 공간 업데이트**  
+같은 프로세스 내의 스레드들은 메모리를 공유한다. 메모리의 크기가 변동되었으므로 모든 스레드의 sz 필드를 새로운 값으로 업데이트 해준다.  
+```c
+	// every thread in same process shares size
+	struct proc* q;
+	for(q = ptable.proc ; q < &ptable.proc[NPROC] ; q++){
+		if(q->pid == p->pid){
+			q->sz = p->sz;
+			switchuvm(q);
+		}
+	}	
+```
+**스택 초기화 및 context 설정**  
+사용자 스택을 초기화하고 인자로 전달될 값을 스택에 설정한다.  
+copyout 함수를 통해 스택 값을 스레드 주소 공간에 복사한다.  
+trapframe의 레지스터를 초기화해 thread_create가 자식에서 0을 반환하도록 하고 스레드의 시작 지점을 start_routine으로 설정한다.  
+```c
+	if(copyout(np->pgdir, sp, ustack, 8) < 0)
+		return -1;
+
+	// clear %eax so that thread_create returns 0 in the child
+	np->tf->eax = 0;
+	np->tf->eip = (uint)start_routine;
+	np->tf->esp = sp;
+```
+**file descriptor 설정**  
+file descriptor를 복사해 새로운 스레드가 동일 파일을 열도록 설정한다.  
+```c
+	for(i = 0 ; i < NOFILE ; i++){
+		if(p->ofile[i])
+			np->ofile[i] = filedup(p->ofile[i]);
+	}
+	np->cwd = idup(p->cwd);
+
+	safestrcpy(np->name, p->name, sizeof(p->name));
+        switchuvm(curproc);
+```
+**스레드를 스케줄링 대상에 포함**   
+새롭게 생성된 스레드를 RUNNABLE하게 바꾸어 스케줄러가 스케줄링 할 대상에 포함시키도록 한다.  
+```c
+	acquire(&ptable.lock);
+	np->state = RUNNABLE;
+	release(&ptable.lock);
+```
 ## thread_exit
 ## thread_join
 # [Result]
@@ -133,7 +224,8 @@ exec이 실행되는 순간 다른 스레드들은 모두 종료된다.
 프로세스가 kill 되었을 때 그 프로세스 내의 모든 스레드가 올바르게 종료되는지 확인한다.  
 프로그램이 fork를 통해 두 개의 프로세스로 나누어진 뒤, 각각 5개의 스레드를 생성한다.  
 그 중 부모 프로세스쪽의 스레드 하나가 자식 프로세스를 kill 한다.  
-부모 프로세스의 스레드는 kill에 영향을 받지 않고, 자식 프로세스의 스레드들은 모두 즉시 종료된다. zombie 프로세스 또한 발생하지 않는다.
+부모 프로세스의 스레드는 kill에 영향을 받지 않고, 자식 프로세스의 스레드들은 모두 즉시 종료된다.  
+zombie 프로세스 또한 발생하지 않는다.
 
 ## Lock / Unlock
 ### test function
