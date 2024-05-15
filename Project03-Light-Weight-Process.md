@@ -16,12 +16,83 @@ OS마다 다르지만 프로세스는 작업을 수행하기 위해 32~64MB의 �
 # [Implement]
 ## type
 ### proc
+기존에 정의되어있는 proc 구조체에 다음 필드들을 추가해 LWP의 기능을 할 수 있도록 하였다.
+```
+struct proc {
+...
+    thread_t tid;
+    struct proc* main;
+    int threadFlag;
+    int mainFlag;
+    void* retval;
+};
+```
+
 ### thread_t
+types.h에 새로운 타입을 정의하였다.  
+thread_t 타입 변수는 tid를 값으로 가지므로 다음과 같이 정의하였다.
+```
+typedef int thread_t;
+```
+
 ## allocproc
 xv6의 main 함수에서 userinit을 호출하고, userinit에서는 allocproc을 호출하여 첫 번째 프로세스를 생성한다.  
 allocproc을 통해 생성된 프로세스를 메인 스레드로 설정하기 위해 allocproc을 다음과 같이 수정한다.
+```
+static struct proc* allocproc(void){
+    ...
+    found:
+        p->state = EMRYO;
+        p->pid = nextpid++;
+
+        p->mainFlag = 1;
+        p->main = p;
+        p->threadFlag = 1;
+        p->tid = nexttid++;
+    ...
+}
+```
 ## growproc
+malloc에서 growproc을 호출하여 프로세스 또는 스레드의 메모리 공간을 늘리거나 줄인다.  
+스레드에서 malloc을 호출해 메모리 공간을 늘리면 같은 프로세스 내의 다른 스레드들에게도 메모리 공간이 늘어났음을 알려야 한다. 따라서 ptable을 돌며 같은 프로세스 내의 스레드들의 sz 필드를 업데이트 해준다.
+```
+int growproc(int n){
+    ...
+    main->sz = sz;
+    curproc->sz = sz;
+   
+    for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+        if(p->pid == curproc->pid)
+            p->sz = curproc->sz;
+    }
+    ...
+}
+```
 ## exit
+하나의 스레드에서 exit이 호출되면 그 프로세스 내의 모든 스레드가 종료되어야 한다.  
+따라서 ptable을 돌며 같은 프로세스 내의 스레드를 종료하도록 수정하였다.
+```
+void exit(void){
+    ...
+    for(p = ptable.proc ; p < &ptable.proc[NPROC] ; p++){
+        if(p->pid == curproc->pid && p->tid != curproc->tid){
+            kfree(p->kstack);
+            p->kstack = 0;
+            p->pid = 0;
+            p->tid = 0;
+            p->parent = 0;
+            p->main = 0;
+            p->name[0] = 0;
+            p->killed = 0;
+            p->state = UNUSED;
+            p->threadFlag = 0;
+            p->mainFlag = 0;
+            p->retval = 0;
+        }
+    }
+    ....
+}
+```
 ## thread_create
 ## thread_exit
 ## thread_join
@@ -30,7 +101,7 @@ allocproc을 통해 생성된 프로세스를 메인 스레드로 설정하기 �
 ### test 1
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/b494f7d1-7788-4ef2-abab-9d0ceb525abc) <br>
 스레드 API의 기본적인 기능 (create, exit, join)과 스레드 사이에서 메모리가 잘 공유되는지를 평가한다.  
-스레드 0은 바로 종료하고, 스레드 1은 2초 후 종료한다. 두 스레드가 모두 종료된 후 메인 스레드에서 join이 잘 종료되어 test1을 잘 통과한다.
+스레드 0은 바로 종료하고, 스레드 1은 2초 후 종료한다. 두 스레드가 모두 종료된 후 메인 스레드에서 join이 잘 종료되어 test1을 통과한다.
 ### test 2
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/9f8fe77f-eb4c-4e01-82f3-ac8982051d24)
 <br>
