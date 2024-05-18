@@ -283,6 +283,26 @@ ptable을 돌며 thread_exit을 호출해 ZOMBIE상태가 된 자식 스레드�
 			}
 		}
 ```
+## exit_threads
+exec이 실행되는 순간 같은 프로세스 내의 다른 스레드들은 모두 종료되어야 한다.  
+따라서 exec.c의 exec 함수에서 다른 스레드들을 종료시키기 위해 만든 system call이다.  
+ptable을 순회하며 pid가 같은 스레드들 중 현재 스레드를 제외한 모든 스레드를 종료시킨다.  
+<br>
+exec 함수에서 다음과 같이 사용해 exec을 실행하는 순간 같은 프로세스 내의 다른 스레드들은 모두 종료되고 exec을 실행한 스레드를 메인 스레드로 변경한다.
+```c
+...
+
+  struct proc *curproc = myproc();
+	
+  exit_threads(curproc->pid);
+  curproc->main = curproc;
+
+  begin_op();
+
+...
+
+```
+
 # [Result]
 ## thread_test
 ### test 1
