@@ -139,16 +139,80 @@ copyuvm 함수는 가상 메모리 공간을 복사하는 역할을 한다.
 ```
 read only로 바꾸어서 그 페이지를 공유하고 있는 프로세스 중 하나가 write를 시도했을 때 page fault를 발생 시켜 page를 복사한 후 복사된 페이지에 write를 할 수 있도록 한다.
 ### incr_refc
+주어진 페이지의 참조 횟수를 1 증가 시킨다.
+참조 횟수는 여러 프로세스에서 동시에 접근할 수 있는 공유 자원이므로 참조 횟수를 증가시키는 것은 atomic하게 이루어져야 한다.  
+따라서 메모리 할당과 관련된 상태를 관리하는 kmem 구조체에 포함되어 있는 kmem.lock을 이용해 동기화 해준다.
+```c
+void incr_refc(uint pa){
+        acquire(&kmem.lock);
+        pageref[pa >> PGSHIFT]++;
+        release(&kmem.lock);
+}
+```
 ### decr_refc
+주어진 페이지의 참조 횟수를 1 감소 시킨다.  
+incr_refc 함수에서와 같은 이유로 kmem.lock을 이용해 동기화 해준다. 
+```c
+void decr_refc(uint pa){
+        acquire(&kmem.lock);
+        pageref[pa >> PGSHIFT]--;
+        release(&kmem.lock);
+}
+```
 ### get_refc
-### CoW_handler
-### countfp
-### countvp
-### countpp
-### countptp
+주어진 페이지의 참조 횟수를 반환한다.  
+공유 자원에 대한 접근이므로 kmem.lock을 이용해 동기화 한다.
+```c
+int get_refc(uint pa){
+        acquire(&kmem.lock);
+        int ref = pageref[pa >> PGSHIFT];
+        release(&kmem.lock);
+        return ref;
+}
+```  
 
+### CoW_handler
+여러 프로세스에서 공유하고 있는 페이지는 read only이므로 그 페이지에 값을 쓰려고 하면 page fault가 발생한다.  
+page fault가 발생할 시 page fault handler인 CoW_handler 함수가 호출된다.
+```c
+void trap(struct trapframe *tf)
+{
+        ...
+        switch(tf->trapno){
+                ...
+                case T_PGFLT: // page fault handler
+                        CoW_handler();
+                        break;
+        }
+        ...
+}
+```
+### countfp
+countfp 함수는 시스템에 존재하는 free page의 총 개수를 반환하는 시스템 콜이다.
+전역 변수로 선언한 `fp` 변수를 리턴한다.  
+공유 변수에 대한 접근이므로 동기화 해준다.
+```c
+int countfp(){
+        acquire(&kmem.lock);
+        int ref = fp;
+        release(&kmem.lock);
+        return ref;
+}
+```
+
+### countvp
+countvp는 현재 프로세스의 user memory에 할당된 가상 페이지의 수를 반환하는 시스템 콜이다.  
+가상 주소 0부터 프로세스의 가상 주소 공간 크기까지의 가상 페이지 수를 세어야 한다.  
+커널 주소에 매핑된 페이지는 포함하지 않는다.  
+
+### countpp
+countpp는 현재 프로세스의 페이지 테이블을 탐색하고, 유효한 물리 주소가 할당된 page table entry의 수를 반환한다.  
+xv6에서는 demand paging을 사용하지 않으므로, countvp()의 결과와 동일해야 한다.  
+### countptp
+프로세스의 페이지 테이블에 의해 할당된 페이지의 수를 반환한다.  
+프로세스의 내부 페이지 테이블을 저장하는데 사용된 모든 페이지와 페이지 디렉토리에 사용된 페이지도 포함한다.
+user level의 PTE mapping을 저장하는 페이지 테이블 뿐 아니라 커널 페이지 테이블 매핑을 저장하는 페이지 테이블도 포함되어야 한다.  
 # [Trouble Shooting]
-## vm.c에서 시스템 콜 호출
 ## vm.c에서 #include "proc.h"
 ## 매우 큰 countpp의 값
 
