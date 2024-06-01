@@ -213,8 +213,18 @@ xv6에서는 demand paging을 사용하지 않으므로, countvp()의 결과와 
 프로세스의 내부 페이지 테이블을 저장하는데 사용된 모든 페이지와 페이지 디렉토리에 사용된 페이지도 포함한다.
 user level의 PTE mapping을 저장하는 페이지 테이블 뿐 아니라 커널 페이지 테이블 매핑을 저장하는 페이지 테이블도 포함되어야 한다.  
 # [Trouble Shooting]
-## vm.c에서 #include "proc.h"
+## xv6가 실행되지 않음
+쉘을 실행했을 때 xv6가 실행되지 않고 무한 부팅이 걸렸었다.  
+vm.c에서 처음 countvp를 구현할 때 virtual page의 개수를 프로세스 구조체 내에 저장해서 그 값을 리턴하려 했다.  
+그러나 vm.c에는 proc.h 헤더 파일이 include 되어있지 않아 myproc() 함수를 사용할 수 없어서 현재 프로세스를 얻을 수 없었기 때문에 proc.h 헤더 파일을 include 해주었다. 그랬더니 헤더 파일에서 충돌이 일어나 xv6 자체가 실행 되지 않았다. 따라서 프로세스 구조체를 이용하지 않고 Wiki에서 설명했던 방법대로 고쳤더니 해결되었다.  
 ## 매우 큰 countpp의 값
-
+커널 주소에 매핑된 페이지까지 세주어서 countpp의 리턴값이 매우 컸다.  
+```c
+uint va = (i << PDXSHIFT) | (j << PTXSHIFT);
+if(va < KERNBASE) ref++;
+```
+KERNBASE는 커널이 시작하는 가상 주소의 기준점이다. xv6에서 KERNBASE는 0X80000000이다.  
+가상 주소가 KERNBASE보다 작으면 프로세스의 address space이고, KERNBASE보다 크면 kernel space이다.  
+따라서 해당 조건을 추가해 프로세스의 virtual address space에 매핑된 페이지만 셀 수 있도록 하여 해결하였다.  
 # [Result]
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/2d2539b8-5877-4378-8ede-b44fbfc8a40a)
