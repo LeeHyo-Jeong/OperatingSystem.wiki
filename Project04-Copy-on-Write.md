@@ -59,16 +59,85 @@ pageref의 각 요소는 해당 페이지를 가상 주소 공간에 매핑한 �
 프로세스가 더 이상 페이지를 가리키지 않아 pageref가 0이 되었을 때만 페이지를 free할 수 있다.
 ### fp
 kalloc.c에 free page의 개수를 나타내는 fp 변수를 선언하였다.  
-fp의 초깃값은 0이다.
+처음에는 시스템에 존재하는 free page가 없으므로 fp의 초깃값은 0이다.
 ```c
 int fp = 0;
 ```
 
 ## Functions
 ### freerange
+freerange 함수는 physical memory의 특정 범위를 초기화 하여 free list에 추가하는 역할을 한다.  
+freerange는 시스템 초기화 시점에 호출되어 physical memory를 관리할 수 있도록 한다.  
+```c
+void
+freerange(void *vstart, void *vend)
+{
+  char *p;
+  p = (char*)PGROUNDUP((uint)vstart);
+  for(; p + PGSIZE <= (char*)vend; p += PGSIZE){
+    pageref[V2P(p) >> PGSHIFT] = 0;
+    kfree(p);
+  }
+}
+```
+p는 vstart를 페이지 경계로 반올림 처리해서 얻어진 커널 가상 주소이다.  
+V2P 매크로를 이용해 커널 가상 주소를 물리 주소로 변환한 후 PGSHIFT만큼 right shift해서 페이지 번호로 변환한다.  
+얻어진 번호에 해당하는 페이지의 참조 횟수를 0으로 초기화하고 kfree 함수를 호출해 free list에 추가한다.
 ### kfree
+kfree 함수는 사용되지 않는 페이지를 free list에 반환하는 함수이다.  
+```c
+void kfree(char *v)
+{
+  ...
+
+  if(pageref[V2P(v) >> PGSHIFT] > 0)
+    pageref[V2P(v) >> PGSHIFT]--;
+
+  if(pageref[V2P(v) >> PGSHIFT] == 0){
+    memset(v, 1, PGSIZE);
+
+    r = (struct run*)v;
+    r->next = kmem.freelist;
+    kmem.freelist = r;
+
+    fp++;
+  }
+  ...
+}
+```
+현재 시스템에서는 Copy on Write를 사용하므로 kfree가 호출되었다고 해서 바로 페이지를 해제하면 안 된다.  
+해당 페이지에 대한 reference count를 1만큼 줄인 다음 그 값이 0이 되면 페이지를 참조하는 프로세스가 없다는 뜻이므로 해제한다.  
+만약 그 페이지가 해제되었다면 시스템에 free page의 개수가 하나 늘어난 것이므로 fp를 1 증가시킨다.
+
 ### kalloc
+kalloc 함수는 free list에서 사용 가능한 페이지를 새로운 페이지를 요청한 프로세스나 커널에 메모리 페이지를 할당한다.
+할당 후 free page의 개수가 줄어드므로 fp를 1 감소시킨다.
+
 ### copyuvm
+copyuvm 함수는 가상 메모리 공간을 복사하는 역할을 한다.  
+기존의 copyuvm 함수는 fork 내부에서 호출되어 부모 프로세스의 테이블 내용을 복사한 후 새 물리 페이지를 할당하여 부모 프로세스의 내용을 그대로 복사한 후 새로 생성한 물리페이지의 주소를 자식 프로세스의 가상 주소와 매핑한다.  
+  
+그러나 CoW를 구현하기 위해 페이지를 read only로 바꾸어서 그 페이지를 공유하고 있는 프로세스 중 하나가 write를 시도했을 때 page fault를 발생 시켜 page를 복사한 후 복사된 페이지에 write를 할 수 있도록 한다.
+```c
+    pa = PTE_ADDR(*pte);
+    *pte &= (~PTE_W);
+    flags = PTE_FLAGS(*pte);
+```
+새롭게 메모리를 할당하지 않고 부모와 동일한 페이지를 참조하도록 해야 한다.  
+```c
+    // share pages, do not copy
+    if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0) goto bad;
+```
+이후 그 페이지에 대한 reference가 증가했으므로 reference count를 1 증가시킨다.  
+```c
+    incr_refc(pa);
+```
+페이지 테이블 엔트리를 읽기 전용으로 변경하였으므로 페이지 테이블 엔트리를 캐시하는 TLB를 flush하여 최신 상태로 업데이트 해주어야 한다.  
+```c
+  lcr3(V2P(pgdir));
+  return d;
+```
+read only로 바꾸어서 그 페이지를 공유하고 있는 프로세스 중 하나가 write를 시도했을 때 page fault를 발생 시켜 page를 복사한 후 복사된 페이지에 write를 할 수 있도록 한다.
 ### incr_refc
 ### decr_refc
 ### get_refc
