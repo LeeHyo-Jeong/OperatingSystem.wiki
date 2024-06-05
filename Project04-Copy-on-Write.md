@@ -209,13 +209,26 @@ countvp는 현재 프로세스의 user memory에 할당된 가상 페이지의 �
 ### countpp
 countpp는 현재 프로세스의 페이지 테이블을 탐색하고, 유효한 물리 주소가 할당된 page table entry의 수를 반환한다.  
 xv6에서는 demand paging을 사용하지 않으므로, countvp()의 결과와 동일해야 한다.  
+  
 xv6는 2-level page table의 구조를 갖는다. outer table인 page directory은 inner table인 page table들의 시작 주소를 entry로 갖는다.  
 유효한 물리 주소가 할당된 page table entry의 수를 찾기 위해 inner page table에서 유효한 page의 수를 세야한다.  
-따라서 2중 loop를 돌며 page directory entry가 유효한 경우 
+따라서 2중 loop를 돈다.
+* page directory entry가 유효한지 확인한다.
+```c
+        for(int i = 0 ; i < NPDENTRIES ; i++){
+                if(pgdir[i] & PTE_P){
+```
+* page table entry가 유효한지 확인한다.
+```c
+                        pte_t *pgtab = (pte_t*)P2V(PTE_ADDR(pgdir[i]));
+                        for(int j = 0 ; j < NPTENTRIES ; j++){
+                                if(pgtab[j] & PTE_P){
+```
+두 조건을 모두 통과한다면 유효한 물리 주소가 할당된 page table entryd이므로 count를 1 증가시킨다.
 
 ### countptp
-프로세스의 페이지 테이블에 의해 할당된 페이지의 수를 반환한다.  
-프로세스의 내부 페이지 테이블을 저장하는데 사용된 모든 페이지와 페이지 디렉토리에 사용된 페이지도 포함한다.
+프로세스의 페이지 테이블을 위해 할당된 페이지의 수를 반환한다.  
+페이지 테이블과 페이지 디렉토리 저장을 위해 사용된 페이지를 센다.  ㄹㄴㄹㄴㄹ
 user level의 PTE mapping을 저장하는 페이지 테이블 뿐 아니라 커널 페이지 테이블 매핑을 저장하는 페이지 테이블도 포함되어야 한다.  
 # [Trouble Shooting]
 ## xv6가 실행되지 않음
