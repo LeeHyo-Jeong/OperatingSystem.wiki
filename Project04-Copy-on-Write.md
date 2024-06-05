@@ -205,9 +205,14 @@ countvp는 현재 프로세스의 user memory에 할당된 가상 페이지의 �
 가상 주소 0부터 프로세스의 가상 주소 공간 크기까지의 가상 페이지 수를 세어야 한다.  
 커널 주소에 매핑된 페이지는 포함하지 않는다.  
 
+
 ### countpp
 countpp는 현재 프로세스의 페이지 테이블을 탐색하고, 유효한 물리 주소가 할당된 page table entry의 수를 반환한다.  
 xv6에서는 demand paging을 사용하지 않으므로, countvp()의 결과와 동일해야 한다.  
+xv6는 2-level page table의 구조를 갖는다. outer table인 page directory은 inner table인 page table들의 시작 주소를 entry로 갖는다.  
+유효한 물리 주소가 할당된 page table entry의 수를 찾기 위해 inner page table에서 유효한 page의 수를 세야한다.  
+따라서 2중 loop를 돌며 page directory entry가 유효한 경우 
+
 ### countptp
 프로세스의 페이지 테이블에 의해 할당된 페이지의 수를 반환한다.  
 프로세스의 내부 페이지 테이블을 저장하는데 사용된 모든 페이지와 페이지 디렉토리에 사용된 페이지도 포함한다.
@@ -215,8 +220,8 @@ user level의 PTE mapping을 저장하는 페이지 테이블 뿐 아니라 커�
 # [Trouble Shooting]
 ## xv6가 실행되지 않음
 쉘을 실행했을 때 xv6가 실행되지 않고 무한 부팅이 걸렸었다.  
-vm.c에서 처음 countvp를 구현할 때 virtual page의 개수를 프로세스 구조체 내에 저장해서 그 값을 리턴하려 했다.  
-그러나 vm.c에는 proc.h 헤더 파일이 include 되어있지 않아 myproc() 함수를 사용할 수 없어서 현재 프로세스를 얻을 수 없었기 때문에 proc.h 헤더 파일을 include 해주었다. 그랬더니 헤더 파일에서 충돌이 일어나 xv6 자체가 실행 되지 않았다. 따라서 프로세스 구조체를 이용하지 않고 Wiki에서 설명했던 방법대로 고쳤더니 해결되었다.  
+kalloc.c서 처음 countvp를 구현할 때 virtual page의 개수를 프로세스 구조체 내에 저장해서 그 값을 리턴하려 했다.  
+그러나 vm.c에는 proc.h 헤더 파일이 include 되어있지 않아 myproc() 함수를 사용할 수 없어서 현재 프로세스를 얻을 수 없었기 때문에 proc.h 헤더 파일을 include 한 후 사용하였다. 그랬더니 xv6 자체가 실행 되지 않았다. 따라서 countvp 함수를 proc.h 헤더파일이 포함되어 있는 vm.c에서 구현해주었더니 해결되었다.
 ## 매우 큰 countpp의 값
 커널 주소에 매핑된 페이지까지 세주어서 countpp의 리턴값이 매우 컸다.  
 ```c
