@@ -24,14 +24,13 @@ fork 호출 시 부모 프로세스의 address space를 복사하는 것이 아�
 * 공유 페이지에 write를 시도하면 page fault가 발생한다.
 * page fault handler는 공유 페이지의 복사본을 만들어 메모리에 할당한다.
 * 새롭게 복사한 페이지에 write한다.
-* write를 시도한 프로세스의 page table entry를 업데이트 하여 새로운 페이지를 가리키도록 한다.
+* write를 시도한 프로세스의 page table entry를 업데이트 하여 새로운 페이지를 가리키도록 한다.  
 
+*프로세스들이 페이지를 공유하는 상황*  
 <img src="https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/41ed1b14-1a73-44df-b8e4-9238d5a5a87e" width=60% height=60%/> <br>
-
-*프로세스들이 페이지를 공유하는 상황*
+  
+*페이지 C에 write 하기 위해 C의 copy를 생성한 후 copy된 페이지에 write*  
 <img src="https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/4c0e89e0-2529-473d-8e1b-d76e31cd36c5" width=60% height=60%/> <br>
-
-*copy를 생성한 후 copy된 페이지에 write*
 
 
 # [Implement]
