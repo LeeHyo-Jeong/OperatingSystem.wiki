@@ -44,7 +44,7 @@ xv6에서 한 페이지의 크기는 4KB = 2^12 byte 이므로 PGSHIFT 값을 12
 
 ## Variables
 ### pageref
-kalloc.c에 페이지 참조 횟수를 나타내는 pageref 배열을 선언하였다.
+kalloc.c에 페이지 참조 횟수를 나타내는 전역변수 pageref 배열을 선언하였다.
 ```c
 int pageref[PHYSTOP >> PGSHIFT];
 ```
@@ -52,7 +52,7 @@ PHYSTOP은 최대로 사용 가능한 물리 메모리의 끝 주소를 나타�
 이전에 언급했듯, xv6에서 한 페이지의 크기는 4KB이므로  
 PHYSTOP >> PGSHIFT, 즉 `PHYSTOP / PGSHIFT = 전체 사용 가능한 페이지 개수`를 나타낸다.  
   
-pageref의 각 요소는 해당 페이지를 가상 주소 공간에 매핑한 프로세스의 수 (페이지 참조 횟수)를 나타낸다.  
+pageref의 각 element는 해당 페이지를 가상 주소 공간에 매핑한 프로세스의 수 (페이지 참조 횟수)를 나타낸다.  
 페이지 참조 횟수는 free page가 어떤 프로세스에 의해 할당될 때 1로 설정되고, 추가 프로세스가 이미 존재하는 페이지를 가리킬 때 참조 횟수가 증가한다.  
 프로세스가 더 이상 페이지를 가리키지 않아 pageref가 0이 되었을 때만 페이지를 free할 수 있다.
 ### fp
