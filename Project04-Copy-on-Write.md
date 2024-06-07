@@ -29,7 +29,6 @@ fork 호출 시 부모 프로세스의 address space를 복사하는 것이 아�
 <img src="https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/41ed1b14-1a73-44df-b8e4-9238d5a5a87e" width=60% height=60%/> <br>
 
 *프로세스들이 페이지를 공유하는 상황*
-<br>
 <img src="https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/4c0e89e0-2529-473d-8e1b-d76e31cd36c5" width=60% height=60%/> <br>
 
 *copy를 생성한 후 copy된 페이지에 write*
@@ -213,12 +212,14 @@ xv6에서는 demand paging을 사용하지 않으므로, countvp()의 결과와 
 xv6는 2-level page table의 구조를 갖는다. outer table인 page directory은 inner table인 page table들의 시작 주소를 entry로 갖는다.  
 유효한 물리 주소가 할당된 page table entry의 수를 찾기 위해 inner page table에서 유효한 page의 수를 세야한다.  
 따라서 2중 loop를 돈다.
-* page directory entry가 유효한지 확인한다.
+<img src="https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/589259c0-f4ca-4dae-acdd-e5a0c19ef308" width=60% height=60%/> <br>
+
+* Outer loop: page directory entry가 유효한지 확인한다.
 ```c
         for(int i = 0 ; i < NPDENTRIES ; i++){
                 if(pgdir[i] & PTE_P){
 ```
-* page table entry가 유효한지 확인한다.
+* Inner loop: page table entry가 유효한지 확인한다.
 ```c
                         pte_t *pgtab = (pte_t*)P2V(PTE_ADDR(pgdir[i]));
                         for(int j = 0 ; j < NPTENTRIES ; j++){
@@ -228,8 +229,23 @@ xv6는 2-level page table의 구조를 갖는다. outer table인 page directory�
 
 ### countptp
 프로세스의 페이지 테이블을 위해 할당된 페이지의 수를 반환한다.  
-페이지 테이블과 페이지 디렉토리 저장을 위해 사용된 페이지를 센다.  ㄹㄴㄹㄴㄹ
+페이지 테이블과 페이지 디렉토리 저장을 위해 사용된 페이지를 센다.  
 user level의 PTE mapping을 저장하는 페이지 테이블 뿐 아니라 커널 페이지 테이블 매핑을 저장하는 페이지 테이블도 포함되어야 한다.  
+  
+page directory를 순회하며 page table을 위해 page directory entry가 할당되었다면 count를 1 증가시킨다.
+```c
+        for(int i = 0 ; i < NPDENTRIES ; i++){
+                if(pgdir[i] & PTE_P){
+                        cnt++;
+                }
+        }
+```
+  
+page directory(4KB)를 저장하기 위해 하나의 페이지가 사용되었을 것이므로 1만큼 증가시킨 값을 리턴한다.
+```c
+        return ++cnt;
+```  
+
 # [Trouble Shooting]
 ## xv6가 실행되지 않음
 쉘을 실행했을 때 xv6가 실행되지 않고 무한 부팅이 걸렸었다.  
@@ -245,4 +261,22 @@ KERNBASE는 커널이 시작하는 가상 주소의 기준점이다. xv6에서 K
 가상 주소가 KERNBASE보다 작으면 프로세스의 address space이고, KERNBASE보다 크면 kernel space이다.  
 따라서 해당 조건을 추가해 프로세스의 virtual address space에 매핑된 페이지만 셀 수 있도록 하여 해결하였다.  
 # [Result]
+## Test0
+시스템 콜 countfp, countvp, countpp, countptp을 사용하여 현재 프로세스의 페이지 정보를 확인한다.  
+sbrk(4096)을 호출하여 추가적인 페이지가 알맞게 할당되었는지 확인한다.  
+## Test1
+fork 시스템 콜을 통해 자식 프로세스를 생성한다.  
+자식 프로세스와 부모 프로세스가 같은 물리 페이지를 가리키고 있는지 페이지 개수의 차이를 통해 확인한다.  
+## Test2
+fork 시스템 콜을 통해 자식 프로세스를 생성한다.  
+자식 프로세스가 부모 프로세스와 공유하고 있는 변수를 수정하여 새로운 물리 페이지를 할당 받는지 확인한다.  
+즉, Copy on Write가 제대로 일어나고 있는지 확인한다.  
+## Test3
+fork 시스템 콜을 통해 자식 프로세스를 생성한다.  
+10개의 자식 프로세스를 생성하고, 각각의 자식 프로세스는 Test2와 유사하게 부모 프로세스와 공유하는 변수를 수정한다.  
+자식 프로세스의 종료 이후 free page의 적절한 회수가 이루어졌는지 확인한다.  
+  
+
 ![image](https://github.com/LeeHyo-Jeong/OperatingSystem/assets/110414606/2d2539b8-5877-4378-8ede-b44fbfc8a40a)
+  
+모든 테스트를 정상적으로 통과하였다.
